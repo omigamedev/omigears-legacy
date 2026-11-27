@@ -13,7 +13,6 @@
   "permissions": ["commands:body", "commands:browser", "commands:document", "commands:sketch", "commands:solid", "commands:storage", "commands:timeline"],
   "files": [
     { "asset": "omigears-0.50.2.zip", "role": "package" },
-    { "path": "images/omigears-square.png", "role": "image" },
     { "path": "images/omigears-landscape.png", "role": "image" },
     { "path": "images/planetary.png", "role": "image" },
     { "path": "images/herringbone.png", "role": "image" },

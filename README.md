@@ -601,11 +601,15 @@ SolidCraft offers the release to installed copies at their next start or within 
 pre-release (`--prerelease`, for a version such as `0.51.0-rc.1`) is skipped by the
 latest-release link and by SolidCraft's update check.
 
-**Workshop.** `solidcraft-workshop.json` describes OmiGears for the
-[SolidCraft Workshop](https://workshop.solidcraft.io/): its summary, tags, the release's zip and
-its pictures (the first is the cover). After each release, check `omigamedev/omigears` under
-**List from GitHub** on the Workshop's publish page: the first time lists OmiGears, later times
-add the new version.
+**Workshop.** OmiGears is listed at <https://workshop.solidcraft.io/plugin/omi/omigears>.
+`solidcraft-workshop.json` describes it: its summary, tags, the release's zip and its pictures
+(in `images/`; the first is the cover, and cards crop it to 4:3). The Workshop reads that file
+from `main` and the files it names at the tag of its version, so change the pictures together
+with a release. After each release, check `omigamedev/omigears` under **List from GitHub** on
+the Workshop's publish page: the first time lists OmiGears, later times add the new version.
+The listing's description is not imported from GitHub: it is `workshop-description.md`, pasted
+into the listing's **Edit** › Description (Markdown). Its pictures are found by file name among
+the listing's own.
 
 ## How SolidCraft plugins work (experimental)
 
