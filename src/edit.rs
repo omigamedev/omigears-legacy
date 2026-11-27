@@ -8,7 +8,8 @@
 //!
 //! - When the record's sketches and features are all still there and the new inputs make steps of
 //!   the same kinds in the same order, each changes in place. A sketch takes the contents of one
-//!   drawn afresh (`sketch.replace`, keeping curve ids, so a sweep still finds its path), and a
+//!   drawn afresh (`sketch.replace`, keeping curve ids, so a sweep still finds its path) and moves
+//!   to that one's plane (`sketch.redefine`: a thicker herringbone's halves meet higher up), and a
 //!   feature is rebuilt with its new inputs (`timeline.redefine`); names follow the new inputs.
 //!   The timeline keeps its order, and later features keep what they refer to.
 //! - When the new inputs make other steps (crowning turned on or off, a mate or a pinion added or
@@ -27,7 +28,7 @@ use serde_json::{json, Map, Value};
 pub const OP: &str = "op";
 
 /// The commands that make a feature.
-const FEATURES: [&str; 4] = ["solid.extrude", "solid.sweep", "solid.loft", "solid.coil"];
+const FEATURES: [&str; 5] = ["solid.extrude", "solid.sweep", "solid.loft", "solid.coil", "solid.revolve"];
 
 /// One thing a gear's run made, by its timeline id.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -407,8 +408,9 @@ struct Editor<'a> {
     bodies: Vec<(u64, String)>,
     /// Where the history marker goes before the first change, until it has gone there.
     roll_back: Option<usize>,
-    /// The sketch being drawn afresh, the record's sketch it replaces, and its new name.
-    pending: Option<(u64, u64, String)>,
+    /// The sketch being drawn afresh, the record's sketch it replaces, its new name, and the plane
+    /// it is drawn on (`sketch.create`'s `plane` and `offset`).
+    pending: Option<(u64, u64, String, Value)>,
     /// Body names to change at the end: (now, wanted).
     renames: Vec<(String, String)>,
     /// Commands for the gear's sketches and bodies held until the marker is back past them.
@@ -456,18 +458,22 @@ impl Host for Editor<'_> {
                 let Some(Step::Sketch(old)) = self.old.get(self.next).cloned() else { return Err(self.drift(command)) };
                 self.roll_back()?;
                 let name = args.get("name").and_then(Value::as_str).unwrap_or_default().to_owned();
+                let plane = json!({"plane": args["plane"], "offset": args.get("offset").cloned().unwrap_or(json!(0.0))});
                 let mut fresh = args;
                 fresh["name"] = json!(format!("OmiGears edit {old}"));
                 let reply = self.host.run(command, fresh)?;
                 let temp = reply.get("sketch").and_then(Value::as_u64).ok_or_else(|| Failure::Command(command.into(), "its reply has no sketch id".into()))?;
-                self.pending = Some((temp, old, name.clone()));
+                self.pending = Some((temp, old, name.clone(), plane));
                 Ok(json!({"sketch": old, "name": name}))
             }
             "sketch.finish" => {
                 self.host.run(command, args)?;
-                if let Some((temp, old, name)) = self.pending.take() {
+                if let Some((temp, old, name, plane)) = self.pending.take() {
                     self.host.run("sketch.replace", json!({"sketch": old, "from": temp, "keep_ids": true}))?;
                     self.host.run("timeline.delete", json!({"feature": temp}))?;
+                    // `sketch.replace` keeps the old sketch's plane. `flip: false` puts it on the
+                    // plane's own side, as `sketch.create` does.
+                    self.host.run("sketch.redefine", json!({"sketch": old, "plane": plane["plane"], "offset": plane["offset"], "flip": false}))?;
                     self.rename(old, &name)?;
                     self.steps.push(Step::Sketch(old));
                     self.next += 1;
@@ -528,6 +534,8 @@ mod tests {
         command: String,
         /// A sketch's drawing commands, or a feature's inputs.
         content: Value,
+        /// A sketch's plane and offset.
+        plane: Value,
     }
 
     #[derive(Default)]
@@ -552,7 +560,7 @@ mod tests {
         fn insert(&mut self, command: &str, name: &str, content: Value) -> u64 {
             assert!(!self.timeline.iter().any(|i| i.name == name), "another feature is called {name}");
             self.next_id += 1;
-            self.timeline.insert(self.marker, Item { id: self.next_id, name: name.into(), command: command.into(), content });
+            self.timeline.insert(self.marker, Item { id: self.next_id, name: name.into(), command: command.into(), content, plane: Value::Null });
             self.marker += 1;
             self.next_id
         }
@@ -575,8 +583,13 @@ mod tests {
                 }
                 "sketch.create" => {
                     let id = self.insert(command, &name, json!([]));
+                    self.item(id).plane = json!([args["plane"], args.get("offset").cloned().unwrap_or(json!(0.0))]);
                     self.active = Some(id);
                     json!({"sketch": id, "name": name})
+                }
+                "sketch.redefine" => {
+                    self.item(args["sketch"].as_u64().unwrap()).plane = json!([args["plane"], args["offset"]]);
+                    Value::Null
                 }
                 "sketch.line" | "sketch.circle.center" => {
                     let id = self.active.expect("an open sketch");
@@ -587,7 +600,7 @@ mod tests {
                     self.active = None;
                     Value::Null
                 }
-                "solid.extrude" | "solid.sweep" | "solid.loft" | "solid.coil" => {
+                "solid.extrude" | "solid.sweep" | "solid.loft" | "solid.coil" | "solid.revolve" => {
                     let id = self.insert(command, &name, args.clone());
                     let mut made = vec![];
                     if args["operation"] == json!("new") {
@@ -738,6 +751,23 @@ mod tests {
         assert!(at("timeline.redefine") < at("timeline.roll_to_end"));
         assert!(at("timeline.roll_to_end") < at("body.rename"));
         assert_eq!(d.marker, d.timeline.len());
+    }
+
+    #[test]
+    fn an_edited_sketch_moves_to_its_new_plane() {
+        // A thicker herringbone: its halves' sketches move up to the new mid-plane.
+        let mut d = Design::default();
+        execute(&mut d, "herringbone", &json!({"thickness": 20})).unwrap();
+        let out = execute(&mut d, "herringbone", &json!({"thickness": 30, "op": "1"})).unwrap();
+        assert_eq!(out["edited"], json!("in place"));
+        let halves: Vec<Value> = d.timeline.iter().filter(|i| i.name.ends_with("half profile") || i.name.ends_with("upper profile") || i.name.ends_with("lower profile")).map(|i| i.plane.clone()).collect();
+        assert_eq!(halves, vec![json!(["XY", 15.0]), json!(["XY", 15.0])]);
+        // Another plane: the spur's profile moves to it, on the plane's own side.
+        let mut d = Design::default();
+        execute(&mut d, "spur", &json!({"teeth": 20})).unwrap();
+        execute(&mut d, "spur", &json!({"teeth": 20, "plane": "XZ", "op": "1"})).unwrap();
+        assert_eq!(d.item(1).plane, json!(["XZ", 0.0]));
+        assert!(d.calls.contains(&"sketch.redefine".to_owned()));
     }
 
     #[test]

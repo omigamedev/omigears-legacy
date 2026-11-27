@@ -17,7 +17,7 @@ fn main() {
     let a = SpurGear { teeth: 20, module: 2.0, pressure_angle: 20.0, helix_angle: 0.0, backlash: 0.0, flank_points: 8, mods: Mods::default() };
     let b = SpurGear { teeth: 12, ..a.clone() };
     let cd = f64::from(a.teeth + b.teeth) * a.module / 2.0;
-    let bevel = BevelGear { teeth: 20, mate_teeth: 40, module: 2.0, pressure_angle: 20.0, backlash: 0.0, flank_points: 8, face_width: 0.0 };
+    let bevel = BevelGear { teeth: 20, mate_teeth: 40, module: 2.0, pressure_angle: 20.0, backlash: 0.0, flank_points: 8, face_width: 0.0, back_thickness: 0.0 };
     let worm = |starts| Worm { starts, module: 2.0, diameter_factor: 10.0, pressure_angle: 20.0, backlash: 0.0, flank_points: 8 };
     let shapes = [
         (a.profile().expect("gear"), 0.0, 0.0, 0.0, "#4a7bd0"),

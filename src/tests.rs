@@ -213,23 +213,55 @@ fn herringbone_sweeps_both_halves_out_from_the_middle_with_opposite_twists() {
 }
 
 #[test]
-fn bevel_sweeps_towards_the_apex_and_bores_only_itself() {
+fn bevel_teeth_are_lofted_to_the_apex_and_cut_to_a_turned_blank() {
     let mut h = Fake::default();
     let out = build(&mut h, Kind::Bevel, &json!({"teeth": 20, "mate_teeth": 40, "bore": 8})).unwrap();
+    // The teeth's section: per tooth a flank, its tip land, the other flank and the root land
+    // after it, the lands as arcs about the axis.
+    let edits = h.edits();
+    let per_tooth = ["sketch.line", "sketch.arc.center_point", "sketch.line", "sketch.arc.center_point"];
+    assert_eq!(edits[0], "sketch.create");
+    for k in 0..20 {
+        assert_eq!(edits[1 + 4 * k..5 + 4 * k], per_tooth, "tooth {k}");
+    }
     assert_eq!(
-        h.edits(),
+        edits[81..],
         [
+            "sketch.finish",
+            "sketch.create", "sketch.point", "sketch.finish",
+            "solid.loft",
             "sketch.create", "sketch.line", "sketch.finish",
-            "sketch.create", "sketch.line", "sketch.finish",
-            "solid.sweep",
-            "sketch.create", "sketch.circle.center", "sketch.finish", "solid.extrude",
+            "solid.revolve",
         ]
     );
-    let sweep = h.args("solid.sweep")[0];
-    assert_eq!(sweep["scale"], json!("0.666667"));
-    assert!(sweep.get("twist").is_none());
-    let cut = h.args("solid.extrude")[0];
-    assert_eq!((cut["operation"].clone(), cut["targets"].clone()), (json!("cut"), json!([out["body"].clone()])));
+    // The section lies half a module below the back face, on the sketch plane, and the loft runs
+    // from it to the apex point, apex_distance_mm above.
+    let sketches = h.args("sketch.create");
+    assert_eq!((sketches[0]["plane"].clone(), sketches[0]["offset"].clone()), (json!("XY"), json!(-1.0)));
+    let apex = out["apex_distance_mm"].as_f64().unwrap();
+    assert_eq!((sketches[1]["plane"].clone(), sketches[1]["offset"].clone()), (json!("XY"), json!((apex * 1e6).round() / 1e6)));
+    assert_eq!(h.args("sketch.point")[0], &json!({"point": [0.0, 0.0], "id": "apex", "connect": false}));
+    assert_eq!(h.args("solid.loft")[0]["sections"], json!([{"sketch": 1}, {"sketch": 2, "point": "apex"}]));
+    // Each piece starts where the one before it ends, and the last ends where the first starts.
+    let lines = h.args("sketch.line");
+    let arcs = h.args("sketch.arc.center_point");
+    for k in 0..20 {
+        let (left, right) = (&lines[2 * k]["points"], &lines[2 * k + 1]["points"]);
+        let (tip, root) = (arcs[2 * k], arcs[2 * k + 1]);
+        assert_eq!(tip["center"], json!([0.0, 0.0]));
+        assert_eq!((left.as_array().unwrap().last().unwrap(), &tip["start"]), (&tip["start"], &tip["start"]));
+        assert_eq!(&tip["end"], &right[0]);
+        assert_eq!(right.as_array().unwrap().last().unwrap(), &root["start"]);
+        assert_eq!(&root["end"], &lines[(2 * k + 2) % 40]["points"][0]);
+    }
+    // The blank is drawn through the axis, on XZ, and turned about Z onto the teeth only; it
+    // holds the bore.
+    assert_eq!(sketches[2]["plane"], json!("XZ"));
+    let blank = &lines[40]["points"];
+    assert_eq!((blank[0][0].clone(), blank[5].clone()), (json!(4.0), json!([4.0, 0.0])));
+    let revolve = h.args("solid.revolve")[0];
+    assert_eq!((revolve["operation"].clone(), revolve["axis"].clone(), revolve["targets"].clone()), (json!("intersect"), json!("Z"), json!([out["body"].clone()])));
+    assert_eq!(revolve["name"], out["body"]);
     assert!((out["pitch_angle_deg"].as_f64().unwrap() - 0.5f64.atan().to_degrees()).abs() < 1e-9);
     // The mate is the other half of the 90-degree pair.
     let mate = build(&mut h, Kind::Bevel, &json!({"teeth": 40, "mate_teeth": 20})).unwrap();
@@ -241,6 +273,8 @@ fn bevel_sweeps_towards_the_apex_and_bores_only_itself() {
     let a = build(&mut h, Kind::Bevel, &json!({})).unwrap();
     let b = build(&mut h, Kind::Bevel, &json!({})).unwrap();
     assert_eq!((a["body"].clone(), b["body"].clone()), (json!("Bevel gear z20:20 m2"), json!("Bevel gear z20:20 m2 (2)")));
+    // A bore must clear the smaller of the front and back faces.
+    assert!(matches!(build(&mut h, Kind::Bevel, &json!({"teeth": 10, "mate_teeth": 30, "bore": 9})), Err(Failure::Input("bore", _))));
 }
 
 #[test]
@@ -367,7 +401,7 @@ fn hypoid_members_are_twisted_cone_sweeps_of_opposite_hand() {
     assert_eq!((g["hand"].clone(), p["hand"].clone()), (json!("right"), json!("left")));
     assert!(g["twist_deg"].as_f64().unwrap() > 0.0 && p["twist_deg"].as_f64().unwrap() < 0.0);
     assert_eq!(g["pinion"], p["pinion"]);
-    assert_eq!(hg.edits().last(), Some(&"solid.extrude"), "bore cut");
+    assert_eq!(hg.edits().last(), Some(&"solid.revolve"), "cut to the blank, bore and all");
     assert!(p["pinion"]["spiral_angle_deg"].as_f64().unwrap() > p["gear"]["spiral_angle_deg"].as_f64().unwrap());
 
     let mut h = Fake::default();

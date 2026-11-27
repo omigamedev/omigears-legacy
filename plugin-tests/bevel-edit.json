@@ -1,0 +1,25 @@
+{
+  "entry": "bevel",
+  "description": "The recorded bevel gear (record 1, z20:20) changed to 24 teeth for an 18-tooth mate: its section, apex, loft, blank and revolve in place, the apex sketch moved to the new apex, as much as a fresh z24:18 gear",
+  "params": {
+    "teeth": 24,
+    "mate_teeth": 18,
+    "op": "1"
+  },
+  "design": "recorded-bevel.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "edited": "in place",
+        "record": "1"
+      }
+    },
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 12986.273
+      }
+    },
+    "tolerance": 0.001
+  }
+}

@@ -11,7 +11,7 @@ plugin computes the tooth profile, then builds it with ordinary SolidCraft comma
 | `spur` | The profile (a closed sketch polyline, plus an optional bore circle), extruded |
 | `helical` | The profile, swept along a straight line on the gear's axis with a twist |
 | `herringbone` | Two helical halves swept outwards from mid-width with opposite twists, joined |
-| `bevel` | The heel profile, swept towards the cone apex while it shrinks; the bore is cut after |
+| `bevel` | The section of its teeth, lofted to the cone apex, then cut to a turned blank: back and front cones, back face and bore |
 | `worm` | The thread's axial section coiled round a core cylinder, one turn per lead, cut to length |
 | `worm-wheel` | A helical gear that meshes with a `worm` |
 | `internal` | A ring with teeth on the inside: an outer circle and the toothed inner outline, extruded |
@@ -19,12 +19,12 @@ plugin computes the tooth profile, then builds it with ordinary SolidCraft comma
 | `rack` | A straight rack, extruded, plus (optionally) a spur pinion extruded in mesh with it |
 | `cycloidal` | A gear with cycloidal (clock-style) teeth, and optionally its mate, extruded in mesh |
 | `cycloidal-drive` | A cycloidal reducer's lobed disc and its pin housing, each extruded as its own body |
-| `hypoid` | One member of a hypoid pair: the heel profile swept towards the apex while it shrinks and twists (an approximation, see below) |
+| `hypoid` | One member of a hypoid pair: the section of its teeth swept towards the apex as it shrinks and twists, then cut to a turned blank (an approximation, see below) |
 
-The result is ordinary editable sketches, extrudes, sweeps, lofts and coils, so you can modify it
-later. The timeline names each feature after its gear ("Spur gear z20 m2", with its sketch
-"Spur gear z20 m2 profile"). The whole run is a single undo step. The design also keeps each
-gear's inputs, so **Edit gear** can reopen its form and change it where it is
+The result is ordinary editable sketches, extrudes, sweeps, lofts, revolves and coils, so you
+can modify it later. The timeline names each feature after its gear ("Spur gear z20 m2", with
+its sketch "Spur gear z20 m2 profile"). The whole run is a single undo step. The design also
+keeps each gear's inputs, so **Edit gear** can reopen its form and change it where it is
 ([Editing a gear](#editing-a-gear)). The plugin needs no file, network or settings access.
 
 A run also asks SolidCraft to hide the sketches it drew. Extrude hides its own sketch anyway,
@@ -53,17 +53,17 @@ behind one ribbon button (`ribbon_groups`) and names the oldest SolidCraft it ru
 | 0.49.1 | Update checks, and the fields in a sensible order instead of alphabetically |
 | 0.50 | One **Gears** button for every command, and folding "Tooth modifications" and "Options" sections |
 
-OmiGears' version follows the SolidCraft release it targets: 0.50.2 is built and tested for
+OmiGears' version follows the SolidCraft release it targets: 0.50.3 is built and tested for
 SolidCraft 0.50.0, and needs 0.50.0 or later. (OmiGears 0.50.1 still runs on 0.49.1.)
 
-Download `omigears-0.50.2.zip` from the
+Download `omigears-0.50.3.zip` from the
 [latest release](https://github.com/omigamedev/omigears/releases/latest). In SolidCraft
 (desktop), open **Preferences > Plugins > Install plugin…** and pick it. It asks for no
 permissions, and its fuel and memory requests fit SolidCraft's default limits. You can also
 install it from a script:
 
 ```json
-[{"command":"plugin.install","params":{"path":"omigears-0.50.2.zip"}}]
+[{"command":"plugin.install","params":{"path":"omigears-0.50.3.zip"}}]
 ```
 
 OmiGears' plugin id is `omigears`, so its commands are `omigears.spur` and so on. It installs
@@ -153,9 +153,9 @@ to the right on its visible side, as an ordinary screw's do, or to the left.
   planetary set's parts "… (2)". Joins and cuts work on the body their own run made, whatever
   name SolidCraft gave it. (Gears 0.10.0 failed on a second run with "another feature is called …",
   which also stopped the mate of a miter bevel pair and of a herringbone gear.)
-- **Long jobs.** `herringbone`, `worm` and `hypoid` run as long jobs: up to ten minutes, a
-  progress row with a cancel button, and no live preview in their forms. The others preview as
-  you type and must finish within 30 s. In SolidCraft 0.48 to 0.50 that time includes the
+- **Long jobs.** `herringbone`, `worm`, `bevel` and `hypoid` run as long jobs: up to ten
+  minutes, a progress row with a cancel button, and no live preview in their forms. The others
+  preview as you type and must finish within 30 s. In SolidCraft 0.48 to 0.50 that time includes the
   modelling kernel's own work, which grows with the number of segments in a profile (a 5000
   segment ring takes about 20 s to extrude); from 0.51 only the plugin's own code counts.
   Automatic points keep large gears light; if one still runs out of time, set a low **Points per
@@ -181,14 +181,14 @@ The reopened form starts with Preview off; turned on, it previews the edit.
 
 - **Most changes are made in place**: more teeth, another module, angle, width, bore or number of
   points. The gear makes the same kinds of sketches and features as before, so each one is
-  changed where it is in the timeline: a sketch takes its new outline and keeps its id, and a
-  feature is rebuilt with its new inputs. Features you added after the gear (a hole, a fillet,
-  a join) are rebuilt on the changed gear.
+  changed where it is in the timeline: a sketch takes its new outline and plane and keeps its
+  id (a thicker herringbone's halves meet higher up, a bevel gear's apex moves), and a feature is
+  rebuilt with its new inputs. Features you added after the gear (a hole, a fillet, a join) are
+  rebuilt on the changed gear.
 - **Changes that make other steps rebuild the gear** in place of the old one: crowning turned on
-  or off, the rack's pinion or the cycloidal mate added or left out, a bore added to a bevel or
-  hypoid gear (they cut it after the gear), another number of worm starts. The old sketches and
-  features are deleted and the new ones built where they were, and the history marker goes
-  back where it was. A later feature that referred to a face or an edge of the old gear may need
+  or off, the rack's pinion or the cycloidal mate added or left out, another number of worm
+  starts. The old sketches and features are deleted and the new ones built where they were, and
+  the history marker goes back where it was. A later feature that referred to a face or an edge of the old gear may need
   it picked again: the reply lists the features that fail (`failing`).
 - **Names follow the new inputs**, as a new run's would ("Spur gear z24 m2"), replacing names
   you gave the gear's sketches, features or bodies.
@@ -196,13 +196,18 @@ The reopened form starts with Preview off; turned on, it previews the edit.
 
 An edit takes longer than a new gear: SolidCraft builds each changed feature to check it, and
 then the features after the gear once more. Most edits take about one and a half times as long
-as a new gear; a herringbone gear takes about twice as long. While it makes the changes, the edit
+as a new gear; a herringbone gear takes about twice as long, and a bevel gear two to three
+times as long (25 to 40 s for the default miter gear). While it makes the changes, the edit
 rolls the history back to just before the gear, so later features are rebuilt once, not after
 each change.
 
 Limits:
 
 - Gears made before OmiGears 0.50.2 have no record: Edit gear says so. Make them again to edit them.
+- A bevel or hypoid gear made by OmiGears 0.50.2 is rebuilt by its first edit, since this version
+  builds them with other steps.
+- OmiGears 0.50.2 left a changed sketch on its old plane: an edit to a herringbone's thickness
+  failed, and one to the Plane input left the gear where it was. This version moves the sketch.
 - Edit gear opens a form, so it needs the app. In a script, through MCP or in
   `solidcraft-cli plugin test`, SolidCraft answers `interactive_required`. There, call the gear's
   command with its inputs and `"op"` set to the gear's record, which every run's reply gives as
@@ -300,18 +305,40 @@ gear needs no thrust bearing.
 | `mate_teeth` | 20 | The mating gear's teeth (equal teeth make a 45° miter pair) |
 | `module` | 2 | Module at the large end (heel) |
 | `pressure_angle` | 20 | 14.5, 20 or 25 degrees |
-| `face_width` | 0 | Tooth length along the cone in mm. 0 means a third of the cone distance; at most half |
+| `face_width` | 0 | Tooth length along the cone in mm. 0 means a third of the cone distance, at most 10 modules; at most half the cone distance |
+| `back_thickness` | 0 | How far the gear reaches behind the tooth roots at the heel, along the back cone, to its flat back face, mm. 0 means 1.5 modules (less on a pinion too small for it) |
 
 `bore`, `backlash`, `plane` and `flank_points` work as for `spur`.
 
-The heel lies on the sketch plane, and the teeth run along +normal towards the apex. The pitch
-angle is atan(teeth / mate_teeth). The heel profile uses Tredgold's approximation, the usual way
-straight bevel teeth are drawn: it is the profile of a spur gear with teeth / cos(pitch angle)
-teeth on the back cone, laid into the plane square to the axis. A scaled sweep then takes every
-point of it straight towards the cone apex.
+The gear stands on its flat back face, on the sketch plane, its teeth facing +normal and the
+cone apex `apex_distance_mm` (returned) above. The pitch angle is atan(teeth / mate_teeth), so
+the larger gear of a pair is the flatter one: a 30-tooth gear for a 10-tooth mate has its pitch
+cone 71.6° from its axis, nearly a crown gear, and its 10-tooth mate a steep one, at 18.4°.
+
+**The teeth** are spherical involutes, full depth at the heel (1 module addendum, 1.25 modules
+dedendum) and tapering to nothing at the apex, half the circular pitch thick on the heel's
+pitch circle less the backlash. Every tooth surface is a cone through the apex, so every section
+square to the axis is the same outline, scaled by its distance from the apex. The plugin draws
+that outline once below the back face (the flanks as polylines, the lands as arcs) and lofts it
+to the apex point. Each side of the loft is then a plane through the apex.
+
+**The blank** is a section turned about the axis and intersected with the teeth: the back cone
+at the heel and the front cone at the toe, each square to the pitch cone; a flat back face
+`back_thickness` behind the heel's roots; a flat front face inside the toe's roots; and the bore.
+It reaches half a module beyond the tips and keeps its corners off the tooth surfaces, which
+would make SolidCraft's boolean fail. A sweep's or a two-section loft's sides fail SolidCraft's
+check when cut to these cones on a nearly flat gear; sides lofted to an apex point pass.
 
 To make the mate, swap `teeth` and `mate_teeth`. The two axes meet at 90° at the cone apex, which
-is `apex_distance_mm` (returned) along each gear's axis from its heel plane.
+is `apex_distance_mm` along each gear's axis from its back face. At zero backlash SolidCraft's
+interference check finds no overlap between 30:10, 36:12, 60:15 and 20:20 pairs placed so.
+
+The construction follows ooISHoo's [First Gear
+Maker](https://github.com/ooISHoo/solidcraft-first-gear-maker) (MIT): sections of spherical
+involutes, cut to a turned blank drawn clear of the tooth surfaces.
+
+A bevel gear takes 5 to 15 s to build (the cut to the blank is most of it), and the largest,
+150 teeth, up to two and a half minutes: it runs as a long job.
 
 ## Worms (entry `worm`) and worm wheels (entry `worm-wheel`)
 
@@ -497,6 +524,7 @@ to `gear` and then `pinion` and the other inputs unchanged.
 | `offset` | 8 | Distance between the axes, mm, up to a quarter of the gear's pitch diameter. 0 gives a spiral bevel pair |
 | `hand` | left | The pinion's hand; the gear takes the other |
 | `face_width` | 0 | Tooth length along the cone, mm. 0 means 0.3 × the gear's cone distance |
+| `back_thickness` | 0 | As for `bevel` |
 
 `bore`, `backlash` (normal), `plane` and `flank_points` work as for `spur`.
 
@@ -508,16 +536,18 @@ How the pair is sized (the usual first-order rules):
   module × cos(gear spiral) / cos(pinion spiral): the offset makes the pinion larger
 - pitch cone angles as for a bevel pair with the same tooth counts
 
-Each member is built like a `bevel` gear, from a Tredgold heel profile in the transverse plane,
-but the sweep also twists. The twist is chosen so the teeth cross the mean cone at the member's
-spiral angle, which makes each tooth a conical spiral.
+Each member is built like a `bevel` gear, with spherical involute teeth in the transverse
+section through the heel and the same turned blank, but its section is swept towards the apex with
+a twist instead of lofted. The twist is chosen so the teeth cross the mean cone at the member's
+spiral angle, which makes each tooth a conical spiral. `back_thickness` works as for `bevel`.
 
 **This is not a machine-generated hypoid tooth.** In a real hypoid pair the offset also changes
 the pitch cones, and the flanks come from a cutting machine's motion. Here the cones are those
 of a bevel pair and the flanks are spiral sweeps. The parts look right and suit visualisation
 and 3D-printed prototypes with some backlash; they will not run like a cut automotive hypoid.
 Expect to tune backlash and placement. The reply gives both members' pitch angles, cone and apex
-distances to place them: the axes cross at 90°, `offset_mm` apart.
+distances to place them: the axes cross at 90°, `offset_mm` apart, and each apex is about
+`apex_distance_mm` from its member's back face.
 
 ## Geometry
 
@@ -539,14 +569,16 @@ A large gear's flanks are flatter, so it needs fewer: 3 points for a 150-tooth s
 default 20 teeth, 8 for 6 teeth. A planetary set takes the most that any of its parts needs,
 and a cycloidal pair the more of the gear's and its mate's. A cycloidal drive's lobes are measured
 the same way against a 200-point lobe, to 1 % of the eccentricity, with 8 to 200 points. Any other
-number is used as given.
+number is used as given. A bevel or hypoid gear's flanks are spherical involutes, measured on
+the sphere through the heel against a 200-point flank, with their points evenly spaced: 4 for a
+30-tooth gear against 10 teeth, 7 for the default miter gear, 7 for a 10-tooth pinion.
 
 ## Build
 
 ```bash
 rustup target add wasm32-unknown-unknown
 cargo install wasm-tools
-./build.sh          # tests, builds the component, writes omigears-0.50.2.zip
+./build.sh          # tests, builds the component, writes omigears-0.50.3.zip
 ./build.sh --test   # and runs plugin-tests/ through SolidCraft itself
 ```
 
@@ -561,12 +593,14 @@ checks the package as Install does, icons included.
 scratch folder and runs each entry in SolidCraft's own modelling kernel. Each case gives the
 bodies and the volume to expect, worked out from the profiles the entry draws (shoelace areas,
 the frustum rule for a scaled sweep, Simpson's rule for the crowned loft, the coil's first
-moment for a worm), not read back from SolidCraft, to 0.1 %. `spur-again` runs in a design that
-already has a feature and a body named "Spur gear z20 m2". The edit cases start from designs
-that hold a gear OmiGears recorded (`recorded-spur.sc`, `recorded-herringbone.sc`, saved by
-`solidcraft-cli run` with this version): `spur-edit-in-place` and `herringbone-edit` change it in
-place, `spur-edit-rebuilt` crowns the spur, which rebuilds it, and each expects the volume
-SolidCraft gives a new gear with the same inputs. `edit-gear` picks the recorded spur and expects
+moment for a worm, and for a bevel or hypoid gear the teeth's share of each circle, integrated
+over the blank's half section), not read back from SolidCraft, to 0.1 %. `spur-again` runs in a
+design that already has a feature and a body named "Spur gear z20 m2"; `bevel-flat` is a nearly
+flat 60:15 gear. The edit cases start from designs that hold a gear OmiGears recorded
+(`recorded-spur.sc`, `recorded-herringbone.sc`, `recorded-bevel.sc`, saved by
+`solidcraft-cli run`): `spur-edit-in-place`, `herringbone-edit`, `herringbone-edit-thickness`,
+`bevel-edit` and `bevel-edit-bore` change it in place, `spur-edit-rebuilt` crowns the spur, which
+rebuilds it, and each expects the volume of a new gear with the same inputs. `edit-gear` picks the recorded spur and expects
 `interactive_required`, SolidCraft's answer to a form opened outside the app. With `--test`, a
 case that fails, or an entry no case covers, fails the build.
 
@@ -593,9 +627,9 @@ A release is built and tested on the dev machine and published with the GitHub C
    package's file name) and in `Cargo.toml`: it follows the SolidCraft release OmiGears targets.
    Write `release-notes/<version>.md`.
 2. Run `./build.sh --test`, commit, then tag (`v` and the version) and push both:
-   `git tag v0.50.2 && git push origin main v0.50.2`.
+   `git tag v0.50.3 && git push origin main v0.50.3`.
 3. Publish the release with the zip and the notes:
-   `gh release create v0.50.2 omigears-0.50.2.zip --title "OmiGears 0.50.2" --notes-file release-notes/0.50.2.md`.
+   `gh release create v0.50.3 omigears-0.50.3.zip --title "OmiGears 0.50.3" --notes-file release-notes/0.50.3.md`.
 
 SolidCraft offers the release to installed copies at their next start or within a day. A
 pre-release (`--prerelease`, for a version such as `0.51.0-rc.1`) is skipped by the
@@ -632,9 +666,12 @@ the listing's own.
 
 ## Status
 
-Every entry, and editing a spur and a herringbone gear in place and by a rebuild, has been run
-through SolidCraft 0.50.0 with `solidcraft-cli plugin test`, the cases in `plugin-tests/`: all
-build, with the bodies and volumes expected. Every entry has also been edited in place on 0.50.0
+Every entry, editing a spur, a herringbone and a bevel gear in place, and editing a spur by a
+rebuild, has been run through SolidCraft 0.50.0 with `solidcraft-cli plugin test`, the cases in
+`plugin-tests/`: all build, with the bodies and volumes expected. Bevel gears have also been
+built from 6 to 150 teeth, against mates of 6 to 150, on all three planes, and 30:10, 36:12,
+60:15 and 20:20 pairs placed by their apex distances show no overlap in SolidCraft's interference
+check. Every entry has also been edited in place on 0.50.0
 by script, with the same volume as a new gear of the same inputs, and a spur with a hole cut by
 hand after it was changed in place and crowned, keeping the hole. With default inputs the slowest
 are herringbone (about 11 s, a job; about 22 s to edit), the worm (about 6 s, a job; 8 s with two

@@ -1,14 +1,14 @@
 {
   "id": "omigears",
   "name": "OmiGears",
-  "version": "0.50.2",
+  "version": "0.50.3",
   "description": "Involute, bevel, hypoid, worm, rack, internal, planetary and cycloidal gears with profile shift, root fillets, tip relief and crowning.",
   "min_host_version": "0.50.0",
   "capabilities": ["commands@0.2", "storage@0.1", "forms@0.1"],
   "updates": {"github": "omigamedev/omigears"},
   "runtime": {
     "module": "omigears.wasm",
-    "commands": ["body.rename", "browser.visibility", "document.inspect", "sketch.circle.center", "sketch.create", "sketch.finish", "sketch.line", "sketch.replace", "solid.coil", "solid.extrude", "solid.loft", "solid.sweep", "storage.get", "storage.patch", "timeline.delete", "timeline.redefine", "timeline.rename", "timeline.roll_to", "timeline.roll_to_end"],
+    "commands": ["body.rename", "browser.visibility", "document.inspect", "sketch.arc.center_point", "sketch.circle.center", "sketch.create", "sketch.finish", "sketch.line", "sketch.point", "sketch.redefine", "sketch.replace", "solid.coil", "solid.extrude", "solid.loft", "solid.revolve", "solid.sweep", "storage.get", "storage.patch", "timeline.delete", "timeline.redefine", "timeline.rename", "timeline.roll_to", "timeline.roll_to_end"],
     "data_format": 1,
     "limits": {"fuel": 2000000000, "memory_mib": 64, "deadline_ms": 30000},
     "ribbon_groups": [
@@ -84,7 +84,7 @@
         }
       },
       {
-        "name": "bevel", "effect": "edit",
+        "name": "bevel", "effect": "edit", "job": true,
         "slots": [{"kind": "menu", "name": "Bevel gear"}, {"kind": "ribbon", "name": "Bevel"}],
         "input_schema": {
           "type": "object", "x-solidcraft-icon": "icons/bevel.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible", "additionalProperties": {"type": "string", "pattern": "^[0-9]+$", "description": "Edit gear's record of the gear being changed (op)"},
@@ -94,6 +94,7 @@
             "module": {"type": "number", "title": "Module at the large end (mm)", "minimum": 0.1, "maximum": 50, "default": 2},
             "pressure_angle": {"type": "number", "title": "Pressure angle (°)", "minimum": 10, "maximum": 35, "default": 20},
             "face_width": {"type": "number", "title": "Face width (mm, 0 = auto)", "minimum": 0, "default": 0},
+            "back_thickness": {"type": "number", "title": "Back thickness (mm, 0 = auto)", "minimum": 0, "default": 0, "description": "How far the gear reaches behind the tooth roots at the heel, along the back cone, to its flat back face"},
             "bore": {"type": "number", "title": "Bore diameter (mm, 0 = none)", "minimum": 0, "default": 0},
             "backlash": {"type": "number", "title": "Backlash (mm)", "minimum": 0, "default": 0, "x-solidcraft-section": "Options"},
             "plane": {"type": "string", "title": "Plane", "enum": ["XY", "XZ", "YZ"], "default": "XY"},
@@ -177,6 +178,7 @@
             "offset": {"type": "number", "title": "Offset between the axes (mm)", "minimum": 0, "default": 8},
             "hand": {"type": "string", "title": "Pinion hand", "default": "left", "oneOf": [{"const": "left", "title": "Left hand", "x-solidcraft-icon": "icons/hand-left.svg"}, {"const": "right", "title": "Right hand", "x-solidcraft-icon": "icons/hand-right.svg"}]},
             "face_width": {"type": "number", "title": "Face width (mm, 0 = auto)", "minimum": 0, "default": 0},
+            "back_thickness": {"type": "number", "title": "Back thickness (mm, 0 = auto)", "minimum": 0, "default": 0, "description": "How far the gear reaches behind the tooth roots at the heel, along the back cone, to its flat back face"},
             "bore": {"type": "number", "title": "Bore diameter (mm, 0 = none)", "minimum": 0, "default": 0},
             "backlash": {"type": "number", "title": "Normal backlash (mm)", "minimum": 0, "default": 0, "x-solidcraft-section": "Options"},
             "plane": {"type": "string", "title": "Plane", "enum": ["XY", "XZ", "YZ"], "default": "XY"},

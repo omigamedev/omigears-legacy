@@ -344,7 +344,14 @@ fn land(out: &mut Vec<[f64; 2]>, r: f64, a0: f64, a1: f64) {
 /// `teeth` copies of a symmetric tooth with `flank` (root to tip), the first centred at angle
 /// `rotation`, joined by tip and root lands. Counter-clockwise; last point not repeated.
 pub fn assemble(teeth: u32, flank: &[(f64, f64)], rotation: f64) -> Result<Vec<[f64; 2]>, (&'static str, String)> {
-    let (Some(&(r_root, psi_root)), Some(&(r_tip, psi_tip))) = (flank.first(), flank.last()) else {
+    let turned: Vec<(f64, f64, f64)> = flank.iter().map(|&(r, p)| (r, p, rotation)).collect();
+    assemble_turned(teeth, &turned)
+}
+
+/// As [`assemble`], with each flank point `(radius, half angle, turn)` turned about the centre by
+/// its own angle: a tooth whose centre line turns with the radius.
+pub fn assemble_turned(teeth: u32, flank: &[(f64, f64, f64)]) -> Result<Vec<[f64; 2]>, (&'static str, String)> {
+    let (Some(&(r_root, psi_root, turn_root)), Some(&(r_tip, psi_tip, turn_tip))) = (flank.first(), flank.last()) else {
         return Err(("flank_points", "a flank needs points".into()));
     };
     let step = 2.0 * PI / f64::from(teeth);
@@ -357,19 +364,26 @@ pub fn assemble(teeth: u32, flank: &[(f64, f64)], rotation: f64) -> Result<Vec<[
     let pt = |r: f64, a: f64| [r * a.cos(), r * a.sin()];
     let mut out = Vec::new();
     for k in 0..teeth {
-        let th = rotation + step * f64::from(k);
-        out.extend(flank.iter().map(|&(r, p)| pt(r, th - p)));
-        land(&mut out, r_tip, th - psi_tip, th + psi_tip);
-        out.extend(flank.iter().rev().map(|&(r, p)| pt(r, th + p)));
-        land(&mut out, r_root, th + psi_root, th + step - psi_root);
+        // Tooth k's centre at a point that turns by `t`.
+        let th = |t: f64| t + step * f64::from(k);
+        out.extend(flank.iter().map(|&(r, p, t)| pt(r, th(t) - p)));
+        land(&mut out, r_tip, th(turn_tip) - psi_tip, th(turn_tip) + psi_tip);
+        out.extend(flank.iter().rev().map(|&(r, p, t)| pt(r, th(t) + p)));
+        land(&mut out, r_root, th(turn_root) + psi_root, th(turn_root) + step - psi_root);
     }
     Ok(out)
 }
 
-/// A straight bevel gear for shafts at 90 degrees, given at its large (heel) end. The teeth are
-/// Tredgold's approximation: the heel profile is that of a spur gear with z / cos(pitch angle)
-/// teeth on the back cone, laid into the plane square to the axis; from there every point runs
-/// straight towards the cone apex.
+/// A straight bevel gear for shafts at 90 degrees, given at its large end (the heel).
+///
+/// Its teeth are spherical involutes whose depth tapers to nothing at the cone apex: every tooth
+/// surface is a cone through the apex, and its section by a sphere about the apex is the involute
+/// of the base cone's circle on that sphere. So every section square to the axis is one outline,
+/// scaled by its distance from the apex ([`BevelGear::section`]), and the teeth are that outline
+/// carried to the apex as it shrinks (a loft to the apex point). A blank turned about the axis
+/// ([`BevelGear::blank`]) bounds them: the back cone at the heel and the front cone at the toe,
+/// each square to the pitch cone, a flat back face behind the teeth, a flat front face inside the
+/// toe, and the bore.
 #[derive(Clone, Debug)]
 pub struct BevelGear {
     pub teeth: u32,
@@ -379,8 +393,49 @@ pub struct BevelGear {
     pub pressure_angle: f64,
     pub backlash: f64,
     pub flank_points: u32,
-    /// Face width along the pitch cone, mm; 0 picks a third of the cone distance.
+    /// Face width along the pitch cone, mm; 0 picks a third of the cone distance, at most 10
+    /// modules.
     pub face_width: f64,
+    /// How far the back cone runs on past the tooth roots, from the heel to the back face, mm;
+    /// 0 picks 1.5 modules (less where that leaves too small a back face).
+    pub back_thickness: f64,
+}
+
+/// A piece of an outline to draw: a polyline through its points, or an arc about the origin,
+/// counter-clockwise from the first point to the second (both at the same radius).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Piece {
+    Line(Vec<[f64; 2]>),
+    Arc([f64; 2], [f64; 2]),
+}
+
+/// The distance from `p` to the segment `a`–`b`, in space.
+fn segment_distance3(p: [f64; 3], a: [f64; 3], b: [f64; 3]) -> f64 {
+    let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let len2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    let t = if len2 > 0.0 { (((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1] + (p[2] - a[2]) * d[2]) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    let q = [a[0] + t * d[0] - p[0], a[1] + t * d[1] - p[1], a[2] + t * d[2] - p[2]];
+    (q[0] * q[0] + q[1] * q[1] + q[2] * q[2]).sqrt()
+}
+
+/// A cone gear's turned blank, as its half section: (radius, height above the back face), mm.
+#[derive(Clone, Debug)]
+pub struct Blank {
+    /// The section's corners in order: along the front face from the bore, up the front cone past
+    /// the toe's tips, across beyond the tips, down the back cone past the heel's roots, and along
+    /// the back face back to the bore. Its edges stay off the tooth surfaces, which would make
+    /// SolidCraft's boolean fail.
+    pub corners: Vec<[f64; 2]>,
+    /// Height of the cone apex above the back face.
+    pub apex_height: f64,
+    /// Heights the teeth are swept between: from below the back face to above the toe's tips.
+    pub sweep: (f64, f64),
+    /// The tips' corners at the heel and at the toe.
+    pub heel_tip: [f64; 2],
+    pub toe_tip: [f64; 2],
+    pub back_thickness: f64,
+    /// Radius of the smaller of the front and back faces, which a bore must clear.
+    pub face_radius: f64,
 }
 
 impl BevelGear {
@@ -404,6 +459,9 @@ impl BevelGear {
         if !(self.face_width.is_finite() && self.face_width >= 0.0 && self.face_width <= self.cone_distance() / 2.0) {
             return Err(("face_width", format!("must be 0 (automatic) up to {:.3} mm, half the cone distance", self.cone_distance() / 2.0)));
         }
+        if !(self.back_thickness.is_finite() && (self.back_thickness == 0.0 || self.back_thickness >= 0.5 * self.module)) {
+            return Err(("back_thickness", format!("must be 0 (automatic) or at least {:.3} mm, half the module", 0.5 * self.module)));
+        }
         Ok(())
     }
 
@@ -426,11 +484,11 @@ impl BevelGear {
         if self.face_width > 0.0 {
             self.face_width
         } else {
-            self.cone_distance() / 3.0
+            (self.cone_distance() / 3.0).min(10.0 * self.module)
         }
     }
 
-    /// Length of the teeth along the gear axis.
+    /// Length of the face along the gear axis, on the pitch cone.
     pub fn axial_length(&self) -> f64 {
         self.face() * self.pitch_angle().cos()
     }
@@ -440,31 +498,186 @@ impl BevelGear {
         1.0 - self.face() / self.cone_distance()
     }
 
-    /// Axial distance from the heel plane to the cone apex.
-    pub fn apex_distance(&self) -> f64 {
-        self.pitch_radius() / self.pitch_angle().tan()
+    /// Addendum and dedendum at the heel: full depth, 1 and 1.25 modules.
+    pub fn addendum(&self) -> f64 {
+        self.module
     }
 
-    /// Heel profile in the plane square to the axis, tooth 0 on +X.
-    pub fn profile(&self) -> Result<Vec<[f64; 2]>, (&'static str, String)> {
+    pub fn dedendum(&self) -> f64 {
+        1.25 * self.module
+    }
+
+    /// Tip cone angle, radians: the tips run from the heel's to the apex.
+    pub fn tip_angle(&self) -> f64 {
+        self.pitch_angle() + (self.addendum() / self.cone_distance()).atan()
+    }
+
+    /// Root cone angle, radians.
+    pub fn root_angle(&self) -> f64 {
+        self.pitch_angle() - (self.dedendum() / self.cone_distance()).atan()
+    }
+
+    /// Base cone angle, radians: sin δb = sin δ · cos α.
+    pub fn base_angle(&self) -> f64 {
+        (self.pitch_angle().sin() * self.pressure_angle.to_radians().cos()).asin()
+    }
+
+    /// How far about the axis the spherical involute turns from the base cone out to cone angle
+    /// `d` (the sphere's counterpart of inv α).
+    fn involute_turn(&self, d: f64) -> f64 {
+        let db = self.base_angle();
+        let d = d.max(db);
+        (d.cos() / db.cos()).min(1.0).acos() / db.sin() - (db.tan() / d.tan()).min(1.0).acos()
+    }
+
+    /// One side of a tooth from the root cone to the tip cone, as (cone angle, half the tooth's
+    /// angle about the axis). Below the base cone the flank runs straight towards the axis.
+    fn flank(&self) -> Result<Vec<(f64, f64)>, (&'static str, String)> {
+        let (delta, tip, root, base) = (self.pitch_angle(), self.tip_angle(), self.root_angle(), self.base_angle());
+        if root <= 0.0 {
+            return Err(("teeth", "leaves no room for the roots at the apex; use more teeth".into()));
+        }
+        if tip >= PI / 2.0 {
+            return Err(("mate_teeth", "makes the tips reach past a flat face; use more mating teeth".into()));
+        }
+        // The pitch cone's tooth thickness, πm/2 at the heel, less the backlash.
+        let half_pitch = (PI * self.module / 2.0 - self.backlash) / (2.0 * self.pitch_radius());
+        let at_pitch = self.involute_turn(delta);
+        let psi = |d: f64| half_pitch + at_pitch - self.involute_turn(d);
+        if psi(tip) <= 0.0 {
+            return Err(("teeth", "teeth come to a point at the tip cone; use more teeth or a smaller pressure angle".into()));
+        }
+        let start = root.max(base);
+        let n = self.flank_points as usize;
+        let mut flank = Vec::with_capacity(n + 1);
+        if root < base {
+            flank.push((root, psi(base)));
+        }
+        // Evenly spaced: SolidCraft's check refuses the cut to the blank more readily where the
+        // points crowd together.
+        flank.extend((0..n).map(|i| {
+            let d = start + (tip - start) * i as f64 / (n - 1) as f64;
+            (d, psi(d))
+        }));
+        Ok(flank)
+    }
+
+    /// The teeth's outline in the plane square to the axis `h` mm from the apex, counter-clockwise,
+    /// with tooth 0 on +X at the heel's pitch circle. `rate` turns the teeth about the axis by that
+    /// many radians per mm towards the apex (a spiral member, 0 for straight teeth), measured from
+    /// the sphere through the heel: each point turns by `rate` × (its height on that sphere − h).
+    pub fn section(&self, h: f64, rate: f64) -> Result<Vec<[f64; 2]>, (&'static str, String)> {
         self.validate()?;
-        let delta = self.pitch_angle();
-        let r = self.pitch_radius();
-        let rv = r / delta.cos();
-        let m = self.module;
-        let virt = Circles { pitch: rv, base: rv * self.pressure_angle.to_radians().cos(), tip: rv + m, root: rv - 1.25 * m };
-        let half_pitch = (PI * m / 2.0 - self.backlash) / (2.0 * rv);
-        let vflank = involute_flank(&virt, self.pressure_angle.to_radians(), half_pitch, self.flank_points as usize)?;
-        // Back cone → axis-square plane: depth from the pitch circle shrinks by cos δ, the arc
-        // along the circle is kept.
-        let flank: Flank = vflank
-            .iter()
-            .map(|&(rho, psi)| {
-                let rr = r + (rho - rv) * delta.cos();
-                (rr, rho * psi / rr)
-            })
-            .collect();
-        assemble(self.teeth, &flank, 0.0)
+        let heel = self.cone_distance();
+        let flank: Vec<(f64, f64, f64)> = self.flank()?.into_iter().map(|(d, psi)| (h * d.tan(), psi, rate * (heel * d.cos() - h))).collect();
+        assemble_turned(self.teeth, &flank)
+    }
+
+    /// The section of [`section`](Self::section) in the pieces it is drawn with: each tooth's flanks
+    /// as polylines, joined by its tip land and the root land after it as arcs about the axis. An
+    /// arc gives each land one face, which SolidCraft cuts to the blank faster than chords. Pieces
+    /// that meet share their end points exactly.
+    pub fn section_pieces(&self, h: f64, rate: f64) -> Result<Vec<Piece>, (&'static str, String)> {
+        self.validate()?;
+        let heel = self.cone_distance();
+        let flank: Vec<(f64, f64, f64)> = self.flank()?.into_iter().map(|(d, psi)| (h * d.tan(), psi, rate * (heel * d.cos() - h))).collect();
+        let (Some(&(r_root, psi_root, turn_root)), Some(&(r_tip, psi_tip, turn_tip))) = (flank.first(), flank.last()) else {
+            return Err(("flank_points", "a flank needs points".into()));
+        };
+        let step = 2.0 * PI / f64::from(self.teeth);
+        if 2.0 * psi_root >= step {
+            return Err(("teeth", "no gap is left between teeth at the root cone".into()));
+        }
+        let pt = |r: f64, a: f64| [r * a.cos(), r * a.sin()];
+        // Tooth k's centre at a point that turns by `t`, and the point its flanks start from.
+        let th = |k: u32, t: f64| t + step * f64::from(k);
+        let first = |k: u32| pt(r_root, th(k % self.teeth, turn_root) - psi_root);
+        let mut out = Vec::with_capacity(4 * self.teeth as usize);
+        for k in 0..self.teeth {
+            out.push(Piece::Line(flank.iter().map(|&(r, p, t)| pt(r, th(k, t) - p)).collect()));
+            out.push(Piece::Arc(pt(r_tip, th(k, turn_tip) - psi_tip), pt(r_tip, th(k, turn_tip) + psi_tip)));
+            out.push(Piece::Line(flank.iter().rev().map(|&(r, p, t)| pt(r, th(k, t) + p)).collect()));
+            out.push(Piece::Arc(pt(r_root, th(k, turn_root) + psi_root), first(k + 1)));
+        }
+        Ok(out)
+    }
+
+    /// The section through the heel's pitch circle, of straight teeth.
+    pub fn profile(&self) -> Result<Vec<[f64; 2]>, (&'static str, String)> {
+        self.section(self.cone_distance() * self.pitch_angle().cos(), 0.0)
+    }
+
+    /// The fewest points per flank, from 3 to 40, that keep each flank within 1% of the module of
+    /// its spherical involute, measured on the sphere through the heel, where the teeth are
+    /// largest.
+    pub fn auto_points(&self) -> u32 {
+        let rc = self.cone_distance();
+        let on_sphere = |(d, psi): (f64, f64)| [rc * d.sin() * psi.cos(), rc * d.sin() * psi.sin(), rc * d.cos()];
+        let flank = |n: u32| BevelGear { flank_points: n, ..self.clone() }.flank().map(|f| f.into_iter().map(on_sphere).collect::<Vec<_>>());
+        let Ok(fine) = flank(200) else { return 8 };
+        let tolerance = AUTO_TOLERANCE * self.module;
+        for n in 3..=40 {
+            let Ok(coarse) = flank(n) else { return 8 };
+            let worst = fine.iter().map(|p| coarse.windows(2).map(|w| segment_distance3(*p, w[0], w[1])).fold(f64::INFINITY, f64::min)).fold(0.0, f64::max);
+            if worst <= tolerance {
+                return n;
+            }
+        }
+        40
+    }
+
+    /// The back thickness to use: as given, else 1.5 modules, kept to half the heel's root radius
+    /// so the back face keeps half its size.
+    fn back(&self) -> f64 {
+        if self.back_thickness > 0.0 {
+            self.back_thickness
+        } else {
+            let root = self.pitch_radius() - self.dedendum() * self.pitch_angle().cos();
+            (1.5 * self.module).min(0.5 * root / self.pitch_angle().cos())
+        }
+    }
+
+    /// The turned blank, with a bore of diameter `bore` (0 for none). Refuses a back thickness
+    /// that leaves no back face, and a face that reaches the apex.
+    pub fn blank(&self, bore: f64) -> Result<Blank, (&'static str, String)> {
+        self.validate()?;
+        self.flank()?;
+        let (delta, heel, m) = (self.pitch_angle(), self.cone_distance(), self.module);
+        let (ha, hf) = (self.addendum(), self.dedendum());
+        let toe = heel - self.face();
+        let k = toe / heel;
+        // The point `c` mm from the apex along the pitch cone, moved `off` mm square to it, away
+        // from the axis: (radius, distance from the apex along the axis).
+        let pt = |c: f64, off: f64| [c * delta.sin() + off * delta.cos(), c * delta.cos() - off * delta.sin()];
+        // The blank reaches this far beyond the tips, and its corners this far past the roots.
+        let spare = 0.5 * m;
+        let web = self.back();
+        let back = pt(heel, -hf - web);
+        if back[0] <= 0.2 * m {
+            let most = (self.pitch_radius() - hf * delta.cos() - 0.2 * m) / delta.cos();
+            return Err(("back_thickness", format!("leaves no back face; use at most {most:.3} mm")));
+        }
+        let front = pt(toe, -(hf + spare) * k);
+        if front[0] <= 0.2 * m {
+            return Err(("face_width", "leaves no front face; use a narrower face".into()));
+        }
+        let apex = back[1];
+        let up = |p: [f64; 2]| [p[0], apex - p[1]];
+        let rb = bore / 2.0;
+        let corners = vec![[rb, up(front)[1]], up(front), up(pt(toe, ha * k + spare)), up(pt(heel, ha + spare)), up(back), [rb, 0.0]];
+        let top = corners.iter().map(|c| c[1]).fold(f64::MIN, f64::max) + 0.5 * spare;
+        if apex - top <= 0.1 * m {
+            return Err(("face_width", "reaches too close to the cone apex; use a narrower face".into()));
+        }
+        Ok(Blank {
+            corners,
+            apex_height: apex,
+            sweep: (-spare, top),
+            heel_tip: up(pt(heel, ha)),
+            toe_tip: up(pt(toe, ha * k)),
+            back_thickness: web,
+            face_radius: front[0].min(back[0]),
+        })
     }
 }
 
@@ -593,9 +806,10 @@ impl Worm {
 ///   module · cos β2 / cos β1 (it grows with the offset);
 /// - pitch cone angles as for a bevel pair with the same tooth counts.
 ///
-/// Each member's teeth are a conical spiral: the heel profile (Tredgold, in the transverse
-/// plane) swept towards the apex while it shrinks and twists, the twist chosen so the teeth
-/// cross the mean cone at the spiral angle. This is not a generated hypoid flank.
+/// Each member is a bevel gear ([`BevelGear`]) whose teeth turn about the axis as they run towards
+/// the apex: spherical involutes in the transverse section through the heel, swept towards the
+/// apex while they shrink and turn, the turn chosen so the teeth cross the mean cone at the spiral
+/// angle, then cut to the bevel gear's blank. This is not a generated hypoid flank.
 #[derive(Clone, Debug)]
 pub struct Hypoid {
     pub gear_teeth: u32,
@@ -612,6 +826,8 @@ pub struct Hypoid {
     pub flank_points: u32,
     /// Face width along the pitch cone, both members; 0 picks 0.3 × the gear's cone distance.
     pub face_width: f64,
+    /// The members' back thickness, as [`BevelGear::back_thickness`].
+    pub back_thickness: f64,
 }
 
 /// One member of a hypoid pair, ready to build.
@@ -622,6 +838,13 @@ pub struct HypoidMember {
     pub spiral: f64,
     /// Twist from heel to toe for a right-hand member, radians.
     pub twist: f64,
+}
+
+impl HypoidMember {
+    /// How far a right-hand member's teeth turn per mm along the axis towards the apex, radians.
+    pub fn twist_rate(&self) -> f64 {
+        self.twist / self.bevel.axial_length()
+    }
 }
 
 impl Hypoid {
@@ -670,6 +893,7 @@ impl Hypoid {
             backlash: self.backlash / spiral.cos(),
             flank_points: self.flank_points,
             face_width: face,
+            back_thickness: self.back_thickness,
         };
         bevel.validate()?;
         let mean_radius = bevel.pitch_radius() * (1.0 - bevel.face() / (2.0 * bevel.cone_distance()));
@@ -690,6 +914,7 @@ impl Hypoid {
             backlash: 0.0,
             flank_points: self.flank_points,
             face_width: 0.0,
+            back_thickness: 0.0,
         };
         let face = if self.face_width > 0.0 { self.face_width } else { 0.3 * probe.cone_distance() };
         let gear = self.member(self.gear_teeth, self.pinion_teeth, b2, self.module, face)?;
@@ -1294,7 +1519,7 @@ mod tests {
     }
 
     fn bevel(z: u32, mate: u32) -> BevelGear {
-        BevelGear { teeth: z, mate_teeth: mate, module: 2.0, pressure_angle: 20.0, backlash: 0.0, flank_points: 8, face_width: 0.0 }
+        BevelGear { teeth: z, mate_teeth: mate, module: 2.0, pressure_angle: 20.0, backlash: 0.0, flank_points: 8, face_width: 0.0, back_thickness: 0.0 }
     }
 
     fn simple_ccw(pts: &[[f64; 2]], lo: f64, hi: f64) {
@@ -1314,6 +1539,23 @@ mod tests {
         assert!((turned - 2.0 * PI).abs() < 1e-9, "turned {turned}");
     }
 
+    /// No two edges of the closed outline cross or touch, other than neighbours at their corner.
+    fn no_crossings(pts: &[[f64; 2]]) {
+        let n = pts.len();
+        let cross = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+        for i in 0..n {
+            let (a, b) = (pts[i], pts[(i + 1) % n]);
+            for j in i + 2..n {
+                if (j + 1) % n == i {
+                    continue;
+                }
+                let (c, d) = (pts[j], pts[(j + 1) % n]);
+                let apart = cross(a, b, c) * cross(a, b, d) > 0.0 || cross(c, d, a) * cross(c, d, b) > 0.0;
+                assert!(apart, "edges {i} and {j} cross");
+            }
+        }
+    }
+
     #[test]
     fn bevel_cone_matches_standard_formulas() {
         let b = bevel(20, 40);
@@ -1322,18 +1564,139 @@ mod tests {
         assert!((b.cone_distance() - 20.0 / d.sin()).abs() < 1e-12);
         assert!((b.face() - b.cone_distance() / 3.0).abs() < 1e-12);
         assert!((b.toe_scale() - 2.0 / 3.0).abs() < 1e-12);
-        // Apex sits where the shrinking pitch circle reaches zero.
-        assert!((b.apex_distance() * (1.0 - b.toe_scale()) - b.axial_length()).abs() < 1e-9);
+        // The face is at most ten modules.
+        assert!((bevel(150, 150).face() - 20.0).abs() < 1e-12);
+        // Tip and root cones: the heel's addendum and dedendum taper to the apex.
+        let rc = b.cone_distance();
+        assert!((b.tip_angle() - d - (2.0 / rc).atan()).abs() < 1e-12);
+        assert!((d - b.root_angle() - (2.5 / rc).atan()).abs() < 1e-12);
+        assert!((b.base_angle().sin() - d.sin() * 20f64.to_radians().cos()).abs() < 1e-12);
+        // The section through the heel's pitch circle runs from the root cone to the tip cone.
+        let h = rc * d.cos();
         let pts = b.profile().unwrap();
-        // Heel outside radius r + m·cos δ, root r - 1.25 m·cos δ.
-        simple_ccw(&pts, 20.0 - 2.5 * d.cos(), 20.0 + 2.0 * d.cos());
+        simple_ccw(&pts, h * b.root_angle().tan(), h * b.tip_angle().tan());
         let rmax = pts.iter().map(|&p| polar(p).0).fold(0.0, f64::max);
-        assert!((rmax - (20.0 + 2.0 * d.cos())).abs() < 1e-9);
+        assert!((rmax - h * b.tip_angle().tan()).abs() < 1e-9);
+        // Every section is that one, scaled by its distance from the apex.
+        let half = b.section(h / 2.0, 0.0).unwrap();
+        for (p, q) in pts.iter().zip(&half) {
+            assert!((p[0] / 2.0 - q[0]).abs() < 1e-9 && (p[1] / 2.0 - q[1]).abs() < 1e-9);
+        }
         // A miter gear (1:1) sits at 45 degrees.
         assert!((bevel(25, 25).pitch_angle() - PI / 4.0).abs() < 1e-12);
         simple_ccw(&bevel(25, 25).profile().unwrap(), 0.0, 100.0);
         simple_ccw(&bevel(12, 60).profile().unwrap(), 0.0, 100.0);
-        simple_ccw(&bevel(60, 12).profile().unwrap(), 0.0, 100.0);
+        simple_ccw(&bevel(60, 12).profile().unwrap(), 0.0, 1000.0);
+    }
+
+    #[test]
+    fn bevel_teeth_are_full_depth_spherical_involutes_on_both_members() {
+        // A 30:10 pair: the gear's cone is nearly flat, the pinion's steep. Measured on the sphere
+        // through the heel, both have teeth 2.25 modules deep and half the circular pitch thick.
+        for (z, mate) in [(30, 10), (10, 30), (20, 20)] {
+            let b = BevelGear { flank_points: 40, ..bevel(z, mate) };
+            let rc = b.cone_distance();
+            let depth = rc * (b.tip_angle() - b.root_angle());
+            assert!((depth - 4.5).abs() < 0.01, "{z}:{mate} depth {depth}");
+            let flank = b.flank().unwrap();
+            // Thickness at the pitch cone: the arc on the pitch circle, of radius r.
+            let d = b.pitch_angle();
+            let at = flank.windows(2).find(|w| w[0].0 <= d && d <= w[1].0).unwrap();
+            let t = (d - at[0].0) / (at[1].0 - at[0].0);
+            let psi = at[0].1 + t * (at[1].1 - at[0].1);
+            assert!((2.0 * psi * b.pitch_radius() - PI).abs() < 1e-3, "{z}:{mate}");
+            // The spherical involute: where its point is at cone angle x, it leaves the meridian at
+            // the angle whose cosine is sin δb / sin x (on a plane, cos α = rb / r).
+            for w in flank.windows(2).filter(|w| w[0].0 >= b.base_angle()) {
+                let x = 0.5 * (w[0].0 + w[1].0);
+                let along = (w[0].1 - w[1].1) * x.sin();
+                let up = w[1].0 - w[0].0;
+                let slope = along.atan2(up);
+                let want = (b.base_angle().sin() / x.sin()).clamp(-1.0, 1.0).acos();
+                assert!((slope - want).abs() < 0.02, "{z}:{mate} at {x}: {slope} vs {want}");
+            }
+        }
+    }
+
+    #[test]
+    fn bevel_blank_is_bounded_by_the_back_and_front_cones() {
+        let b = bevel(30, 10);
+        let blank = b.blank(6.0).unwrap();
+        let (d, rc, r) = (b.pitch_angle(), b.cone_distance(), b.pitch_radius());
+        let c = &blank.corners;
+        assert_eq!(c.len(), 6);
+        assert_eq!((c[0][0], c[5]), (3.0, [3.0, 0.0]), "the bore, from the front face to the back face");
+        assert!(c[0][1] > 0.0 && c[0][1] == c[1][1], "the front face is flat, above the back face");
+        // The back cone runs through the heel's pitch circle square to the pitch cone, and the
+        // front cone through the toe's.
+        let on_line = |p: [f64; 2], q: [f64; 2], o: [f64; 2]| ((p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0])).abs() < 1e-9;
+        let heel = [r, blank.apex_height - rc * d.cos()];
+        assert!(on_line(c[3], c[4], heel));
+        let toe = [(rc - b.face()) * d.sin(), blank.apex_height - (rc - b.face()) * d.cos()];
+        assert!(on_line(c[1], c[2], toe));
+        let square = (c[4][0] - c[3][0]) * d.sin() - (c[4][1] - c[3][1]) * d.cos();
+        assert!(square.abs() < 1e-9, "square to the pitch cone");
+        // The heel's tips are on the outside diameter, the teeth stand clear of the blank's edge.
+        assert!((blank.heel_tip[0] - (r + 2.0 * d.cos())).abs() < 1e-9);
+        assert!(c[3][0] > blank.heel_tip[0] && c[2][1] > blank.toe_tip[1]);
+        // 1.5 modules behind the roots, and the teeth swept from below the back face to above it all.
+        assert!((blank.back_thickness - 3.0).abs() < 1e-12);
+        assert!(blank.sweep.0 < 0.0 && c.iter().all(|p| p[1] < blank.sweep.1) && blank.sweep.1 < blank.apex_height);
+        assert!((blank.face_radius - c[1][0].min(c[4][0])).abs() < 1e-12);
+        // Its mate's apex is further from its back face.
+        let mate = bevel(10, 30).blank(0.0).unwrap();
+        assert!(mate.apex_height > blank.apex_height);
+        // Few teeth against many: the back thickness shrinks to keep a back face.
+        let web = bevel(6, 150).blank(0.0).unwrap().back_thickness;
+        assert!(web < 3.0 && web > 0.0, "{web}");
+    }
+
+    #[test]
+    fn bevel_section_pieces_are_the_section_with_arc_lands() {
+        for (z, mate, rate) in [(20, 20, 0.0), (12, 36, 0.0), (37, 11, 0.05)] {
+            let b = bevel(z, mate);
+            let pieces = b.section_pieces(40.0, rate).unwrap();
+            assert_eq!(pieces.len(), 4 * z as usize);
+            // Joined end to end, closing on the first point.
+            let ends = |p: &Piece| match p {
+                Piece::Line(pts) => (pts[0], *pts.last().unwrap()),
+                Piece::Arc(a, b) => (*a, *b),
+            };
+            for (i, piece) in pieces.iter().enumerate() {
+                assert_eq!(ends(piece).1, ends(&pieces[(i + 1) % pieces.len()]).0, "{z}:{mate} piece {i}");
+                if let Piece::Arc(a, b) = piece {
+                    assert!((polar(*a).0 - polar(*b).0).abs() < 1e-9, "an arc about the axis");
+                }
+            }
+            // The flanks are the section's flanks.
+            if rate == 0.0 {
+                let outline = b.section(40.0, 0.0).unwrap();
+                let Piece::Line(first) = &pieces[0] else { panic!("a flank first") };
+                assert_eq!(&outline[..first.len()], &first[..]);
+            }
+        }
+    }
+
+    #[test]
+    fn bevel_points_follow_the_teeth_on_the_heel_sphere() {
+        // Few teeth curve more: a small pinion needs more points than a large flat gear.
+        let (small, large) = (bevel(10, 30).auto_points(), bevel(60, 20).auto_points());
+        assert!((3..=40).contains(&small) && (3..=40).contains(&large));
+        assert!(small > large, "{small} {large}");
+        // The points chosen keep the flank within 1% of the module, and one fewer would not.
+        let b = bevel(20, 20);
+        let n = b.auto_points();
+        let deviation = |n: u32| {
+            let rc = b.cone_distance();
+            let on = |(d, psi): (f64, f64)| [rc * d.sin() * psi.cos(), rc * d.sin() * psi.sin(), rc * d.cos()];
+            let fine: Vec<[f64; 3]> = BevelGear { flank_points: 200, ..b.clone() }.flank().unwrap().into_iter().map(on).collect();
+            let coarse: Vec<[f64; 3]> = BevelGear { flank_points: n, ..b.clone() }.flank().unwrap().into_iter().map(on).collect();
+            fine.iter().map(|p| coarse.windows(2).map(|w| segment_distance3(*p, w[0], w[1])).fold(f64::INFINITY, f64::min)).fold(0.0, f64::max)
+        };
+        assert!(deviation(n) <= 0.02);
+        if n > 3 {
+            assert!(deviation(n - 1) > 0.02);
+        }
     }
 
     #[test]
@@ -1341,6 +1704,9 @@ mod tests {
         let b = BevelGear { face_width: 1000.0, ..bevel(20, 20) };
         assert_eq!(b.profile().unwrap_err().0, "face_width");
         assert_eq!(BevelGear { mate_teeth: 2, ..bevel(20, 20) }.profile().unwrap_err().0, "mate_teeth");
+        assert_eq!(BevelGear { back_thickness: 0.5, ..bevel(20, 20) }.blank(0.0).unwrap_err().0, "back_thickness");
+        assert_eq!(BevelGear { back_thickness: 1000.0, ..bevel(20, 20) }.blank(0.0).unwrap_err().0, "back_thickness");
+        assert_eq!(BevelGear { back_thickness: f64::NAN, ..bevel(20, 20) }.blank(0.0).unwrap_err().0, "back_thickness");
     }
 
     fn worm(starts: u32) -> Worm {
@@ -1499,6 +1865,7 @@ mod tests {
             backlash: 0.0,
             flank_points: 8,
             face_width: 0.0,
+            back_thickness: 0.0,
         }
     }
 
@@ -1518,7 +1885,11 @@ mod tests {
         for m in [&g, &p] {
             let rm = m.bevel.pitch_radius() * (1.0 - m.bevel.face() / (2.0 * m.bevel.cone_distance()));
             assert!(((m.twist * rm / m.bevel.face()).atan() - m.spiral).abs() < 1e-12);
-            assert!(m.bevel.profile().is_ok());
+            assert!((m.twist_rate() * m.bevel.axial_length() - m.twist).abs() < 1e-12);
+            // Where the sweep starts, below the back face, the teeth turn with the radius.
+            let blank = m.bevel.blank(0.0).unwrap();
+            let start = m.bevel.section(blank.apex_height - blank.sweep.0, m.twist_rate()).unwrap();
+            no_crossings(&start);
         }
         // No offset gives a spiral bevel pair with equal spiral angles.
         let (g0, p0) = Hypoid { offset: 0.0, ..hypoid() }.members().unwrap();

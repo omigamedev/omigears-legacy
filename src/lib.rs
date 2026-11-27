@@ -6,7 +6,7 @@
 pub mod edit;
 pub mod gear;
 
-use gear::{BevelGear, CycloidalDrive, CycloidalGear, Hypoid, InternalGear, Mods, Planetary, Rack, SpurGear, Worm};
+use gear::{BevelGear, Blank, CycloidalDrive, CycloidalGear, Hypoid, InternalGear, Mods, Piece, Planetary, Rack, SpurGear, Worm};
 use serde_json::{json, Value};
 use std::f64::consts::PI;
 
@@ -302,6 +302,40 @@ impl<'h> Run<'h> {
         let sketch = reference(&created, name);
         self.sketches.push(sketch.clone());
         self.check_cancel()?;
+        Ok(sketch)
+    }
+
+    /// A sketch named `name` on `plane`, `offset` mm along its normal, holding a closed outline
+    /// drawn in pieces: polylines, and arcs about the origin. Pieces that meet share end points,
+    /// which SolidCraft joins.
+    fn outline(&mut self, plane: &str, offset: f64, name: &str, pieces: &[Piece]) -> Result<Value, Failure> {
+        let mut args = json!({"plane": plane, "name": name});
+        if offset != 0.0 {
+            args["offset"] = json!(round(offset));
+        }
+        let created = self.host.run("sketch.create", args)?;
+        let at = |p: &[f64; 2]| json!([round(p[0]), round(p[1])]);
+        for piece in pieces {
+            match piece {
+                Piece::Line(pts) => self.host.run("sketch.line", json!({"points": pts.iter().map(at).collect::<Vec<_>>()}))?,
+                Piece::Arc(a, b) => self.host.run("sketch.arc.center_point", json!({"center": [0.0, 0.0], "start": at(a), "end": at(b)}))?,
+            };
+        }
+        self.host.run("sketch.finish", json!({}))?;
+        let sketch = reference(&created, name);
+        self.sketches.push(sketch.clone());
+        self.check_cancel()?;
+        Ok(sketch)
+    }
+
+    /// A sketch holding only the point [`APEX`] at its origin, on `plane` `offset` mm along its
+    /// normal: a loft's apex.
+    fn apex(&mut self, plane: &str, offset: f64, name: &str) -> Result<Value, Failure> {
+        let created = self.host.run("sketch.create", json!({"plane": plane, "offset": round(offset), "name": name}))?;
+        self.host.run("sketch.point", json!({"point": [0.0, 0.0], "id": APEX, "connect": false}))?;
+        self.host.run("sketch.finish", json!({}))?;
+        let sketch = reference(&created, name);
+        self.sketches.push(sketch.clone());
         Ok(sketch)
     }
 
@@ -624,31 +658,32 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
                 backlash: c.backlash,
                 flank_points: 8,
                 face_width: num(params, "face_width", 0.0)?,
+                back_thickness: num(params, "back_thickness", 0.0)?,
             };
-            b.flank_points = points(c.flank_points, b.module, b.teeth, |n| BevelGear { flank_points: n, ..b.clone() }.profile());
-            let pts = cone_profile(&c, &b)?;
+            b.flank_points = cone_points(&c, &b);
+            let (blank, pieces) = cone_parts(&c, &b, 0.0)?;
             let stem = format!("Bevel gear z{}:{} m{}", b.teeth, b.mate_teeth, b.module);
             let mut run = Run::start(host, std::slice::from_ref(&stem))?;
             let name = run.name(&stem);
-            let body = cone_gear(&mut run, &c, &b, &pts, &name, 0.0)?;
+            let body = cone_gear(&mut run, &c, &blank, &pieces, &name, 0.0)?;
             run.finish()?;
-            let delta = b.pitch_angle();
             Ok(json!({
                 "body": body,
                 "teeth": b.teeth,
                 "mate_teeth": b.mate_teeth,
                 "module_mm": b.module,
                 "pressure_angle_deg": b.pressure_angle,
-                "pitch_angle_deg": delta.to_degrees(),
+                "pitch_angle_deg": b.pitch_angle().to_degrees(),
                 "pitch_diameter_mm": 2.0 * b.pitch_radius(),
-                "outside_diameter_mm": 2.0 * (b.pitch_radius() + b.module * delta.cos()),
+                "outside_diameter_mm": 2.0 * blank.heel_tip[0],
                 "cone_distance_mm": b.cone_distance(),
                 "face_width_mm": b.face(),
-                "axial_length_mm": b.axial_length(),
-                "apex_distance_mm": b.apex_distance(),
-                "profile_points": pts.len(),
-                "mating_note": "make the mate with teeth and mate_teeth swapped; the two axes meet at 90 degrees at the cone apex, apex_distance_mm along each gear's axis from its heel plane",
-                "approximation": "Tredgold's back-cone approximation, the usual way straight bevel teeth are drawn",
+                "back_thickness_mm": blank.back_thickness,
+                "height_mm": blank.toe_tip[1].max(blank.heel_tip[1]),
+                "apex_distance_mm": blank.apex_height,
+                "profile_points": piece_points(&pieces),
+                "mating_note": "make the mate with teeth and mate_teeth swapped; the two axes meet at 90 degrees at the cone apex, apex_distance_mm along each gear's axis from its back face, which lies on the sketch plane",
+                "tooth_form": "spherical involute, 1 module addendum and 1.25 modules dedendum at the heel, tapering to the apex",
             }))
         }
         Kind::Rack => {
@@ -722,6 +757,7 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
                 backlash: c.backlash,
                 flank_points: 8,
                 face_width: num(params, "face_width", 0.0)?,
+                back_thickness: num(params, "back_thickness", 0.0)?,
             };
             let build_pinion = match params.get("member").and_then(Value::as_str).unwrap_or("gear") {
                 "gear" => false,
@@ -736,12 +772,12 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
             };
             let (mut gear, mut pinion) = h.members().map_err(profile_err)?;
             for m in [&mut gear, &mut pinion] {
-                let n = points(c.flank_points, m.bevel.module, m.bevel.teeth, |k| BevelGear { flank_points: k, ..m.bevel.clone() }.profile());
-                m.bevel.flank_points = n;
+                m.bevel.flank_points = cone_points(&c, &m.bevel);
             }
             let (m, right) = if build_pinion { (&pinion, pinion_right) } else { (&gear, !pinion_right) };
-            let twist = m.twist.to_degrees() * if right { 1.0 } else { -1.0 };
-            let pts = cone_profile(&c, &m.bevel)?;
+            let hand = if right { 1.0 } else { -1.0 };
+            let twist = m.twist.to_degrees() * hand;
+            let (blank, pieces) = cone_parts(&c, &m.bevel, m.twist_rate() * hand)?;
             let stem = format!(
                 "Hypoid {} z{}:{} m{} E{} {}",
                 if build_pinion { "pinion" } else { "gear" },
@@ -753,9 +789,11 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
             );
             let mut run = Run::start(host, std::slice::from_ref(&stem))?;
             let name = run.name(&stem);
-            let body = cone_gear(&mut run, &c, &m.bevel, &pts, &name, twist)?;
+            let body = cone_gear(&mut run, &c, &blank, &pieces, &name, m.twist_rate() * hand)?;
             run.finish()?;
+            // The other member's blank is only checked when it is built, with its own inputs.
             let facts = |mm: &gear::HypoidMember| {
+                let blank = mm.bevel.blank(0.0).ok();
                 json!({
                     "teeth": mm.bevel.teeth,
                     "heel_module_mm": mm.bevel.module,
@@ -764,8 +802,8 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
                     "pitch_diameter_mm": 2.0 * mm.bevel.pitch_radius(),
                     "outside_diameter_mm": 2.0 * (mm.bevel.pitch_radius() + mm.bevel.module * mm.bevel.pitch_angle().cos()),
                     "cone_distance_mm": mm.bevel.cone_distance(),
-                    "axial_length_mm": mm.bevel.axial_length(),
-                    "apex_distance_mm": mm.bevel.apex_distance(),
+                    "apex_distance_mm": blank.as_ref().map(|b| b.apex_height),
+                    "back_thickness_mm": blank.as_ref().map(|b| b.back_thickness),
                 })
             };
             Ok(json!({
@@ -779,8 +817,8 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
                 "ratio": f64::from(h.gear_teeth) / f64::from(h.pinion_teeth),
                 "gear": facts(&gear),
                 "pinion": facts(&pinion),
-                "profile_points": pts.len(),
-                "mating_note": "run the entry again with the other member and the same inputs; the axes cross at 90 degrees, offset_mm apart, each apex about apex_distance_mm from its heel plane",
+                "profile_points": piece_points(&pieces),
+                "mating_note": "run the entry again with the other member and the same inputs; the axes cross at 90 degrees, offset_mm apart, each apex about apex_distance_mm from its member's back face, which lies on the sketch plane",
                 "approximation": "spiral bevel members sized by first-order hypoid rules (offset angle, pinion spiral angle, enlarged pinion); pitch cones are those of a bevel pair and the flanks are not machine-generated, so expect to tune backlash and placement",
             }))
         }
@@ -1123,34 +1161,61 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
     }
 }
 
-/// A cone gear's heel profile, once the bore is known to clear the toe's root too.
-fn cone_profile(c: &Common, b: &BevelGear) -> Result<Vec<[f64; 2]>, Failure> {
-    let pts = b.profile().map_err(profile_err)?;
-    let root = b.pitch_radius() - 1.25 * b.module * b.pitch_angle().cos();
-    check_bore(c.bore, root * b.toe_scale())?;
-    Ok(pts)
+/// Points per flank for a cone gear: as asked, or with Automatic the fewest that keep its flanks
+/// within 1% of the module ([`BevelGear::auto_points`]).
+fn cone_points(c: &Common, b: &BevelGear) -> u32 {
+    if c.flank_points != 0 {
+        c.flank_points
+    } else {
+        b.auto_points()
+    }
 }
 
-/// A cone gear: the heel profile swept towards the apex while it shrinks (and turns by
-/// `twist_deg`, for spiral teeth); then the bore, cut through this body only. Returns the body.
-fn cone_gear(run: &mut Run, c: &Common, b: &BevelGear, pts: &[[f64; 2]], name: &str, twist_deg: f64) -> Result<String, Failure> {
-    let len = b.axial_length();
-    run.progress(0.1, "sketching heel profile");
-    let profile = run.sketch(c.plane, 0.0, &format!("{name} profile"), pts, &[])?;
-    let axis = run.axis(c.plane, &format!("{name} axis"), &[("axis", 0.0, len)])?;
-    run.progress(0.4, "sweeping teeth towards the apex");
-    let mut sweep = json!({"sketch": profile, "path_sketch": axis, "path": ["axis"], "scale": round(b.toe_scale()).to_string(),
-                           "operation": "new", "name": name, "body_name": name});
-    if twist_deg != 0.0 {
-        sweep["twist"] = json!(deg(twist_deg));
-    }
-    let body = run.feature("solid.sweep", sweep)?;
-    if c.bore > 0.0 {
-        run.check_cancel()?;
-        run.progress(0.8, "boring");
-        let bore = run.sketch(c.plane, 0.0, &format!("{name} bore"), &[], &[([0.0, 0.0], c.bore)])?;
-        run.feature("solid.extrude", json!({"sketch": bore, "distance": round(len), "operation": "cut", "targets": [body], "name": format!("{name} bore cut")}))?;
-    }
+/// A cone gear's blank, once the bore is known to fit it, and the section of its teeth below its
+/// back face, in pieces. `rate` turns spiral teeth, radians per mm towards the apex.
+fn cone_parts(c: &Common, b: &BevelGear, rate: f64) -> Result<(Blank, Vec<Piece>), Failure> {
+    let blank = b.blank(c.bore).map_err(profile_err)?;
+    check_bore(c.bore, blank.face_radius)?;
+    let pieces = b.section_pieces(blank.apex_height - blank.sweep.0, rate).map_err(profile_err)?;
+    Ok((blank, pieces))
+}
+
+/// The points the polylines of an outline in pieces go through.
+fn piece_points(pieces: &[Piece]) -> usize {
+    pieces.iter().map(|p| if let Piece::Line(pts) = p { pts.len() } else { 0 }).sum()
+}
+
+/// The id the apex point of a straight cone gear's loft has in its sketch.
+const APEX: &str = "apex";
+
+/// A cone gear: the section of its teeth below the back face carried to the apex, then cut to the
+/// turned blank, which holds the bore. Straight teeth are lofted to the apex point, so that each
+/// side is a plane through it: the cut to the blank's back and front cones is then one SolidCraft's
+/// check accepts, where a sweep's or a two-section loft's sides of a nearly flat gear make it refuse
+/// the result. Spiral teeth turn by `rate` radians per mm, so they are swept with a twist and a
+/// scale. Returns the body.
+fn cone_gear(run: &mut Run, c: &Common, blank: &Blank, section: &[Piece], name: &str, rate: f64) -> Result<String, Failure> {
+    let (from, to) = blank.sweep;
+    run.progress(0.1, "sketching the teeth");
+    let large = run.outline(c.plane, from, &format!("{name} section"), section)?;
+    let body = if rate == 0.0 {
+        let apex = run.apex(c.plane, blank.apex_height, &format!("{name} apex"))?;
+        run.progress(0.3, "lofting the teeth to the apex");
+        run.feature("solid.loft", json!({"sections": [{"sketch": large}, {"sketch": apex, "point": APEX}], "operation": "new", "name": format!("{name} teeth"), "body_name": name}))?
+    } else {
+        let scale = (blank.apex_height - to) / (blank.apex_height - from);
+        let axis = run.axis(c.plane, &format!("{name} axis"), &[("axis", from, to)])?;
+        run.progress(0.3, "sweeping the teeth towards the apex");
+        let sweep = json!({"sketch": large, "path_sketch": axis, "path": ["axis"], "scale": round(scale).to_string(), "twist": deg((rate * (to - from)).to_degrees()),
+                           "operation": "new", "name": format!("{name} teeth"), "body_name": name});
+        run.feature("solid.sweep", sweep)?
+    };
+    run.check_cancel()?;
+    run.progress(0.6, "cutting to the blank");
+    let (plane, axis_name) = coil_frame(c.plane);
+    let corners: Vec<[f64; 2]> = blank.corners.iter().map(|p| coil_point(c.plane, p[0], p[1])).collect();
+    let outline = run.sketch(plane, 0.0, &format!("{name} blank"), &corners, &[])?;
+    run.feature("solid.revolve", json!({"sketch": outline, "axis": axis_name, "operation": "intersect", "targets": [body], "name": name}))?;
     Ok(body)
 }
 

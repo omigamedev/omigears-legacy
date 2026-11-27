@@ -14,7 +14,7 @@ modelled yourself. Every command sits behind one **Gears** button in the Model t
 | Internal gear | A ring with its teeth on the inside |
 | Planetary gear set | A sun, its planets and a ring, placed in mesh |
 | Rack and pinion | A straight rack, and a spur pinion in mesh with it |
-| Bevel gear | Straight bevel teeth swept towards the cone apex |
+| Bevel gear | Straight spherical-involute teeth on a blank with back and front cones |
 | Hypoid gear | One member of a hypoid pair (an approximation) |
 | Worm and worm wheel | A coiled thread, and the wheel that meshes with it |
 | Cycloidal gear | Clock-style cycloidal teeth, and their mate in mesh |

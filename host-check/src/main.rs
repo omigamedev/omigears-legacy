@@ -89,6 +89,11 @@ fn main() {
         ("cycloidal-drive", "max auto: 60 pins", json!({"pins": 60, "pin_circle_diameter": 600, "pin_diameter": 10, "eccentricity": 2})),
         ("planetary", "max auto: 10 planets of 60 round a 150-tooth sun", json!({"sun_teeth": 150, "planet_teeth": 60, "planets": 10})),
         ("rack", "max auto: 500 teeth and a 150-tooth pinion", json!({"teeth": 500, "pinion_teeth": 150})),
+        ("bevel", "max auto: 150:150", json!({"teeth": 150, "mate_teeth": 150})),
+        ("bevel", "max: 150:6, 40 points, bore 20", json!({"teeth": 150, "mate_teeth": 6, "flank_points": 40, "bore": 20})),
+        ("bevel", "auto: 6:150", json!({"teeth": 6, "mate_teeth": 150})),
+        ("bevel", "bad: back thickness 100", json!({"back_thickness": 100})),
+        ("hypoid", "max auto: 150:30 gear", json!({"member": "gear", "gear_teeth": 150, "pinion_teeth": 30})),
         ("spur", "auto: 6 teeth", json!({"teeth": 6})),
         ("cycloidal", "auto: 6:6", json!({"teeth": 6, "mate_teeth": 6})),
         ("cycloidal-drive", "auto: 4 pins", json!({"pins": 4, "eccentricity": 1})),
@@ -102,6 +107,7 @@ fn main() {
         ("cycloidal-drive", "edit max: 60 pins, 200 points per lobe", json!({"pins": 60, "pin_circle_diameter": 600, "pin_diameter": 10, "eccentricity": 2, "lobe_points": 200, "op": "1"})),
         ("planetary", "edit max: 10 planets of 60 round a 150-tooth sun, 40 points", json!({"sun_teeth": 150, "planet_teeth": 60, "planets": 10, "flank_points": 40, "op": "1"})),
         ("rack", "edit max: 500 teeth and a 150-tooth pinion, 40 points", json!({"teeth": 500, "pinion_teeth": 150, "flank_points": 40, "op": "1"})),
+        ("bevel", "edit max auto: 150:150", json!({"teeth": 150, "mate_teeth": 150, "op": "1"})),
     ];
     let runs = cases.into_iter().map(|(e, l, p)| (e, l, p, None)).chain(edits.into_iter().map(|(e, l, p)| (e, l, p, Some(record(e)))));
     for (entry, label, params, record) in runs {
