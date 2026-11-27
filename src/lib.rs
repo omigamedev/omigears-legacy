@@ -1,6 +1,7 @@
-//! SolidCraft gear plugin: spur, helical, herringbone, straight bevel and worm gears, plus a
-//! wheel to mate with a worm. Each entry computes a tooth profile and builds it with native
-//! sketches, extrudes and sweeps, so the result is an ordinary editable feature.
+//! SolidCraft gear plugin: involute spur, helical, herringbone, straight bevel and hypoid gears,
+//! worms and worm wheels, racks, internal and planetary gears, cycloidal gears and cycloidal
+//! drives. Each entry computes a tooth profile and builds it with native sketches, extrudes,
+//! sweeps, lofts and coils, so the result is an ordinary editable feature.
 
 pub mod gear;
 
@@ -30,11 +31,14 @@ fn num(params: &Value, key: &'static str, default: f64) -> Result<f64, Failure> 
     }
 }
 
+/// A whole number: a JSON integer, or a number with no fraction (`20.0`), as JSON Schema counts
+/// integers.
 fn int(params: &Value, key: &'static str, default: u32) -> Result<u32, Failure> {
     match params.get(key) {
         None | Some(Value::Null) => Ok(default),
         Some(v) => v
             .as_u64()
+            .or_else(|| v.as_f64().filter(|x| x.fract() == 0.0 && *x >= 0.0 && *x <= f64::from(u32::MAX)).map(|x| x as u64))
             .and_then(|x| u32::try_from(x).ok())
             .ok_or_else(|| Failure::Input(key, "must be a whole number".into())),
     }
@@ -95,6 +99,26 @@ fn axis_point(plane: &str, d: f64) -> Value {
     }
 }
 
+/// For a worm on `plane`: the plane through its axis that holds the thread's section, and the
+/// axis the coil climbs (the plane's normal).
+fn coil_frame(plane: &str) -> (&'static str, &'static str) {
+    match plane {
+        "XZ" => ("XY", "Y"),
+        "YZ" => ("XY", "X"),
+        _ => ("XZ", "Z"),
+    }
+}
+
+/// A thread section corner at radius `r` and `z` mm along the axis, in the section plane's sketch,
+/// on the side where the gear plane's sketch has its +x (where tooth 0 and thread 0 sit).
+fn coil_point(plane: &str, r: f64, z: f64) -> [f64; 2] {
+    match plane {
+        "XZ" => [r, z], // XY sketch: +X is the XZ sketch's +x, +Y the axis
+        "YZ" => [z, r], // XY sketch: +X is the axis, +Y the YZ sketch's +x
+        _ => [r, -z],   // XZ sketch: +X, and world +Z is sketch -y
+    }
+}
+
 /// The inputs every entry shares.
 struct Common {
     plane: &'static str,
@@ -148,63 +172,189 @@ fn profile_err((f, r): (&'static str, String)) -> Failure {
     Failure::Input(f, r)
 }
 
-/// Sketch a closed profile (and optional bore at the origin) on `plane`, `offset` mm along its normal.
-fn sketch_profile(host: &mut dyn Host, plane: &str, offset: f64, name: &str, pts: &[[f64; 2]], bore: f64) -> Result<(), Failure> {
-    sketch_profile_at(host, plane, offset, name, pts, bore, [0.0, 0.0])
-}
+/// The most segments an outline may have around a hole (a bore, or a ring's outer circle).
+/// SolidCraft's extrude (0.49 to 0.51 at least) builds a ring of 5000 segments and fails on one
+/// of 6000 with "SMLib's result is not a closed solid", after many seconds; an outline without a
+/// hole of 6000 still builds. Refusing first, with the number to use, saves that wait.
+const MAX_RING_SEGMENTS: usize = 5000;
 
-fn sketch_profile_at(
-    host: &mut dyn Host,
-    plane: &str,
-    offset: f64,
-    name: &str,
-    pts: &[[f64; 2]],
-    bore: f64,
-    centre: [f64; 2],
-) -> Result<(), Failure> {
-    let mut args = json!({"plane": plane, "name": name});
-    if offset != 0.0 {
-        args["offset"] = json!(round(offset));
+/// Refuses a run whose largest outline around a hole is over [`MAX_RING_SEGMENTS`]. `rings(p)`
+/// is that outline's segment count (0 when no outline has a hole) with `p` points per flank or
+/// lobe, the input `field`, now `per` and at least `min`. The refusal names the most points that
+/// fit, else `fewer` (teeth or pins).
+fn ring_fits(field: &'static str, per: u32, min: u32, fewer: &str, rings: impl Fn(u32) -> usize) -> Result<(), Failure> {
+    let segments = rings(per);
+    if segments <= MAX_RING_SEGMENTS {
+        return Ok(());
     }
-    host.run("sketch.create", args)?;
-    let pts: Vec<Value> = pts.iter().map(|p| json!([round(p[0]), round(p[1])])).collect();
-    host.run("sketch.line", json!({"points": pts, "closed": true}))?;
-    if bore > 0.0 {
-        host.run("sketch.circle.center", json!({"center": [round(centre[0]), round(centre[1])], "diameter": bore}))?;
-    }
-    host.run("sketch.finish", json!({}))?;
-    if host.cancelled() {
-        return Err(Failure::Cancelled);
-    }
-    Ok(())
-}
-
-/// One sketch of straight path segments along the axis, each from `a` to `b` mm, named `id`.
-fn sketch_axis(host: &mut dyn Host, plane: &str, name: &str, segments: &[(String, f64, f64)]) -> Result<(), Failure> {
-    host.run("sketch.create", json!({"plane": path_plane(plane), "name": name}))?;
-    for (id, a, b) in segments {
-        host.run("sketch.line", json!({"points": [axis_point(plane, *a), axis_point(plane, *b)], "ids": [id]}))?;
-    }
-    host.run("sketch.finish", json!({}))?;
-    Ok(())
-}
-
-/// Sweep `sketch` along `path` of `path_sketch`. The first sweep makes the body; later ones join it.
-fn sweep(host: &mut dyn Host, sketch: &str, path_sketch: &str, path: &str, body: &str, first: bool, extra: Value) -> Result<(), Failure> {
-    let mut args = json!({"sketch": sketch, "path_sketch": path_sketch, "path": [path], "body_name": body});
-    if first {
-        args["operation"] = json!("new");
+    // More points never make fewer segments: find the most that fit by halving.
+    let advice = if rings(min) > MAX_RING_SEGMENTS {
+        format!("use {fewer}")
     } else {
-        args["operation"] = json!("join");
-        args["targets"] = json!([body]);
+        let (mut fits, mut over) = (min, per);
+        while over - fits > 1 {
+            let mid = (fits + over) / 2;
+            if rings(mid) <= MAX_RING_SEGMENTS {
+                fits = mid;
+            } else {
+                over = mid;
+            }
+        }
+        format!("use {fits} or fewer, or {fewer}")
+    };
+    Err(Failure::Input(
+        field,
+        format!("makes an outline of {segments} segments around a hole, and SolidCraft's extrude fails on more than about {MAX_RING_SEGMENTS}: {advice}"),
+    ))
+}
+
+/// Segment count of an outline, or more than any limit when it cannot be drawn.
+fn segments<T>(outline: Result<Vec<T>, (&'static str, String)>) -> usize {
+    outline.map_or(usize::MAX, |v| v.len())
+}
+
+/// The same input failure, reported against `field`.
+fn as_field(field: &'static str) -> impl Fn(Failure) -> Failure {
+    move |f| match f {
+        Failure::Input(_, r) => Failure::Input(field, r),
+        other => other,
     }
-    if let (Some(a), Some(e)) = (args.as_object_mut(), extra.as_object()) {
-        for (k, v) in e {
-            a.insert(k.clone(), v.clone());
+}
+
+/// One run's commands, after every input has been checked.
+///
+/// Every name it gives (sketches, features, bodies) is one of the stems it was started with plus
+/// a common suffix: `""`, else `" (2)"`, `" (3)"`… the first that no name in the design already
+/// is or starts with (and a space). SolidCraft refuses a second feature of the same name, and a
+/// body named as another gets a default name instead; a run reads the name a body really got
+/// from the command's reply. When it finishes it asks for the sketches it drew to be hidden, as
+/// Extrude hides its own. (SolidCraft 0.49 to 0.51 drop a plugin's sketch visibility when they
+/// accept its run, keeping only bodies, placements, folders and joints, so a sweep's, loft's or
+/// coil's sketches stay shown there for now.)
+struct Run<'h> {
+    host: &'h mut dyn Host,
+    suffix: String,
+    sketches: Vec<Value>,
+}
+
+impl<'h> Run<'h> {
+    fn start(host: &'h mut dyn Host, stems: &[String]) -> Result<Self, Failure> {
+        let design = host.run("document.inspect", json!({"measure": false, "timeline": "summary", "bodies": "names"}))?;
+        let suffix = unique_suffix(&names_in(&design), stems);
+        Ok(Run { host, suffix, sketches: Vec::new() })
+    }
+
+    /// `stem` with this run's suffix.
+    fn name(&self, stem: &str) -> String {
+        format!("{stem}{}", self.suffix)
+    }
+
+    fn progress(&mut self, fraction: f32, message: &str) {
+        self.host.progress(fraction, message);
+    }
+
+    fn check_cancel(&mut self) -> Result<(), Failure> {
+        if self.host.cancelled() {
+            Err(Failure::Cancelled)
+        } else {
+            Ok(())
         }
     }
-    host.run("solid.sweep", args)?;
-    Ok(())
+
+    /// A sketch named `name` on `plane`, `offset` mm along its normal, holding a closed polyline
+    /// through `outline` (when it has points) and circles (centre, diameter; none for 0).
+    /// Returns the sketch's reference for later commands.
+    fn sketch(&mut self, plane: &str, offset: f64, name: &str, outline: &[[f64; 2]], circles: &[([f64; 2], f64)]) -> Result<Value, Failure> {
+        let mut args = json!({"plane": plane, "name": name});
+        if offset != 0.0 {
+            args["offset"] = json!(round(offset));
+        }
+        let created = self.host.run("sketch.create", args)?;
+        if !outline.is_empty() {
+            let pts: Vec<Value> = outline.iter().map(|p| json!([round(p[0]), round(p[1])])).collect();
+            self.host.run("sketch.line", json!({"points": pts, "closed": true}))?;
+        }
+        for (centre, diameter) in circles.iter().filter(|(_, d)| *d > 0.0) {
+            self.host.run("sketch.circle.center", json!({"center": [round(centre[0]), round(centre[1])], "diameter": round(*diameter)}))?;
+        }
+        self.host.run("sketch.finish", json!({}))?;
+        let sketch = reference(&created, name);
+        self.sketches.push(sketch.clone());
+        self.check_cancel()?;
+        Ok(sketch)
+    }
+
+    /// A sketch of straight path segments along the gear's axis, each `(id, from, to)` in mm
+    /// along the normal of the gear's plane.
+    fn axis(&mut self, plane: &str, name: &str, segments: &[(&str, f64, f64)]) -> Result<Value, Failure> {
+        let created = self.host.run("sketch.create", json!({"plane": path_plane(plane), "name": name}))?;
+        for (id, a, b) in segments {
+            self.host.run("sketch.line", json!({"points": [axis_point(plane, *a), axis_point(plane, *b)], "ids": [id]}))?;
+        }
+        self.host.run("sketch.finish", json!({}))?;
+        let sketch = reference(&created, name);
+        self.sketches.push(sketch.clone());
+        Ok(sketch)
+    }
+
+    /// Runs a feature command. Returns the name of the body it made: the one its reply gives,
+    /// else the one it asked for.
+    fn feature(&mut self, command: &str, args: Value) -> Result<String, Failure> {
+        let wanted = args.get("body_name").and_then(Value::as_str).map(str::to_owned);
+        let reply = self.host.run(command, args)?;
+        let made = reply.get("created_bodies").and_then(Value::as_array).and_then(|b| b.first()).and_then(Value::as_str);
+        Ok(made.map(str::to_owned).or(wanted).unwrap_or_default())
+    }
+
+    /// Hides the sketches the run drew, and reports it done.
+    fn finish(self) -> Result<(), Failure> {
+        if !self.sketches.is_empty() {
+            self.host.run("browser.visibility", json!({"visible": false, "items": self.sketches}))?;
+        }
+        self.host.progress(1.0, "done");
+        Ok(())
+    }
+}
+
+/// The sketch's feature id from `sketch.create`'s reply, or its name when the reply has none.
+fn reference(created: &Value, name: &str) -> Value {
+    created.get("sketch").filter(|id| id.is_u64()).cloned().unwrap_or_else(|| json!(name))
+}
+
+/// Every feature, sketch and body name in `document.inspect`'s reply, in lower case.
+fn names_in(design: &Value) -> Vec<String> {
+    let mut names = Vec::new();
+    for key in ["timeline", "sketches", "bodies"] {
+        for item in design.get(key).and_then(Value::as_array).into_iter().flatten() {
+            if let Some(name) = item.as_str().or_else(|| item.get("name").and_then(Value::as_str)) {
+                names.push(name.to_lowercase());
+            }
+        }
+    }
+    names
+}
+
+/// The first of `""`, `" (2)"`, `" (3)"`… for which no name in `taken` is a stem plus the suffix,
+/// or starts with one and a space.
+fn unique_suffix(taken: &[String], stems: &[String]) -> String {
+    let clashes = |suffix: &str| {
+        stems.iter().any(|stem| {
+            let name = format!("{stem}{suffix}").to_lowercase();
+            taken.iter().any(|t| t.strip_prefix(name.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with(' ')))
+        })
+    };
+    // A name taken clashes with `""` and with at most one numbered suffix per stem, so only
+    // finitely many suffixes clash and the search ends.
+    (1u64..).map(|n| if n == 1 { String::new() } else { format!(" ({n})") }).find(|s| !clashes(s)).unwrap_or_default()
+}
+
+/// A body extruded `thickness` along the plane's normal from a sketch of `outline` and
+/// `circles`. The body and the extrude are `stem` with the run's suffix; the sketch is
+/// `<name> profile`. Returns the body's name.
+fn part(run: &mut Run, plane: &str, thickness: f64, stem: &str, outline: &[[f64; 2]], circles: &[([f64; 2], f64)]) -> Result<String, Failure> {
+    let name = run.name(stem);
+    let sketch = run.sketch(plane, 0.0, &format!("{name} profile"), outline, circles)?;
+    run.feature("solid.extrude", json!({"sketch": sketch, "distance": thickness, "operation": "new", "name": name, "body_name": name}))
 }
 
 fn deg(x: f64) -> String {
@@ -243,11 +393,10 @@ fn helix(params: &Value) -> Result<f64, Failure> {
 }
 
 /// Facts about a spur, helical or herringbone gear (or worm wheel) for the reply.
-fn describe(g: &SpurGear, name: &str) -> Value {
+fn describe(g: &SpurGear) -> Value {
     let c = g.circles();
     let undercut = f64::from(g.teeth) < g.min_teeth_without_undercut();
     let mut out = json!({
-        "body": name,
         "teeth": g.teeth,
         "module_mm": g.module,
         "pressure_angle_deg": g.pressure_angle,
@@ -293,12 +442,29 @@ fn crown_thinning(c: f64, z: f64, b: f64) -> f64 {
     2.0 * c * t * t
 }
 
-/// Build a gear. `params` is the entry's JSON input.
+fn hand_name(right: bool) -> &'static str {
+    if right {
+        "right"
+    } else {
+        "left"
+    }
+}
+
+fn hand_tag(right: bool) -> &'static str {
+    if right {
+        "RH"
+    } else {
+        "LH"
+    }
+}
+
+/// Build a gear. `params` is the entry's JSON input. Every input is checked before the first
+/// command, so a refused input leaves the design as it was.
 pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, Failure> {
     let c = common(params)?;
     match kind {
         Kind::Spur | Kind::Helical | Kind::WormWheel => {
-            let (g, right, mut extra) = if kind == Kind::WormWheel {
+            let (g, right, extra) = if kind == Kind::WormWheel {
                 let w = worm(params, &c)?;
                 let right = hand(params)?;
                 let g = w.wheel(int(params, "teeth", 30)?);
@@ -321,61 +487,67 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
                 (cylindrical_gear(params, &c, 0.0)?, true, json!({}))
             };
             let thickness = length(params, "thickness", 10.0)?;
-            let crown0 = if kind == Kind::Spur { num(params, "crowning", 0.0)? } else { 0.0 };
-            if !(crown0.is_finite() && crown0 >= 0.0 && crown0 <= 0.1 * g.module) {
+            let crowning = if kind == Kind::Spur { num(params, "crowning", 0.0)? } else { 0.0 };
+            if !(crowning >= 0.0 && crowning <= 0.1 * g.module) {
                 return Err(Failure::Input("crowning", format!("must be 0..={:.3} mm (0.1 × module)", 0.1 * g.module)));
             }
-            let first = SpurGear { backlash: g.backlash + crown_thinning(crown0, 0.0, thickness), ..g.clone() };
-            let pts = first.profile().map_err(profile_err)?;
-            check_bore(c.bore, g.circles().root)?;
-            let name = match kind {
-                Kind::Spur => format!("Spur gear z{} m{}", g.teeth, g.module),
-                Kind::Helical => format!("Helical gear z{} m{} {}{}", g.teeth, g.module, if right { "RH" } else { "LH" }, g.helix_angle),
-                _ => format!("Worm wheel z{} m{} {}", g.teeth, round(g.transverse_module()), if right { "RH" } else { "LH" }),
+            // A crowned spur varies along the face: it is lofted through sections whose teeth are
+            // thinned by 2·c·(2z/b − 1)², c at each face and nothing at mid-width. Every section is
+            // drawn here, before any command, so one that fails is refused first.
+            let heights: Vec<f64> = if crowning > 0.0 {
+                (0..CROWN_SECTIONS).map(|k| thickness * k as f64 / (CROWN_SECTIONS - 1) as f64).collect()
+            } else {
+                vec![0.0]
             };
-            host.progress(0.1, "sketching profile");
-            sketch_profile(host, c.plane, 0.0, &name, &pts, c.bore)?;
-            let mut out = describe(&g, &name);
-            let crowning = crown0;
-            if kind == Kind::Spur && crowning > 0.0 {
-                // Crowned teeth vary along the face: loft through sections whose teeth are thinned
-                // by 2·c·(2z/b − 1)², c at each face, nothing at mid-width.
-                let mut sections = vec![json!({"sketch": name})];
-                for k in 1..CROWN_SECTIONS {
-                    if host.cancelled() {
-                        return Err(Failure::Cancelled);
-                    }
-                    let z = thickness * k as f64 / (CROWN_SECTIONS - 1) as f64;
-                    let sk = format!("{name} section {}", k + 1);
-                    let section = SpurGear { backlash: g.backlash + crown_thinning(crowning, z, thickness), ..g.clone() };
-                    let pts = section.profile().map_err(profile_err)?;
-                    host.progress(0.1 + 0.6 * k as f32 / CROWN_SECTIONS as f32, "sketching crowned sections");
-                    sketch_profile(host, c.plane, z, &sk, &pts, c.bore)?;
-                    sections.push(json!({"sketch": sk}));
+            let sections = heights
+                .iter()
+                .map(|&z| SpurGear { backlash: g.backlash + crown_thinning(crowning, z, thickness), ..g.clone() }.profile())
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(profile_err)?;
+            check_bore(c.bore, g.circles().root)?;
+            let hole = c.bore > 0.0;
+            ring_fits("flank_points", c.flank_points, 2, "fewer teeth", |p| if hole { segments(SpurGear { flank_points: p, ..g.clone() }.profile()) } else { 0 })?;
+            let stem = match kind {
+                Kind::Spur => format!("Spur gear z{} m{}", g.teeth, g.module),
+                Kind::Helical => format!("Helical gear z{} m{} {}{}", g.teeth, g.module, hand_tag(right), g.helix_angle),
+                _ => format!("Worm wheel z{} m{} {}", g.teeth, round(g.transverse_module()), hand_tag(right)),
+            };
+            let mut run = Run::start(host, std::slice::from_ref(&stem))?;
+            let name = run.name(&stem);
+            let bore = [([0.0, 0.0], c.bore)];
+            let mut out = describe(&g);
+            let body = if crowning > 0.0 {
+                let mut refs = Vec::new();
+                for (k, (z, pts)) in heights.iter().zip(&sections).enumerate() {
+                    run.progress(0.1 + 0.6 * k as f32 / CROWN_SECTIONS as f32, "sketching crowned sections");
+                    refs.push(json!({"sketch": run.sketch(c.plane, *z, &format!("{name} section {}", k + 1), pts, &bore)?}));
                 }
-                host.progress(0.8, "lofting");
-                host.run("solid.loft", json!({"sections": sections, "operation": "new", "body_name": name}))?;
+                run.progress(0.8, "lofting");
+                run.feature("solid.loft", json!({"sections": refs, "operation": "new", "name": name, "body_name": name}))?
             } else if kind == Kind::Spur {
-                host.progress(0.6, "extruding");
-                host.run("solid.extrude", json!({"distance": thickness, "operation": "new", "body_name": name}))?;
+                run.progress(0.1, "sketching profile");
+                part(&mut run, c.plane, thickness, &stem, &sections[0], &bore)?
             } else {
                 // Right hand: the teeth turn right-handed about the axis as they advance along it,
                 // which is the sweep's positive twist (right hand about the direction of travel).
                 let twist = g.twist(thickness).to_degrees() * if right { 1.0 } else { -1.0 };
-                let axis = format!("{name} axis");
-                sketch_axis(host, c.plane, &axis, &[("axis".into(), 0.0, thickness)])?;
-                host.progress(0.5, "sweeping teeth");
-                sweep(host, &name, &axis, "axis", &name, true, json!({"twist": deg(twist)}))?;
-                out["hand"] = json!(if right { "right" } else { "left" });
+                run.progress(0.1, "sketching profile");
+                let profile = run.sketch(c.plane, 0.0, &format!("{name} profile"), &sections[0], &bore)?;
+                let axis = run.axis(c.plane, &format!("{name} axis"), &[("axis", 0.0, thickness)])?;
+                run.progress(0.5, "sweeping teeth");
+                out["hand"] = json!(hand_name(right));
                 out["twist_deg"] = json!(twist);
-            }
-            out["profile_points"] = json!(pts.len());
-            if crown0 > 0.0 {
-                out["crowning_mm"] = json!(crown0);
+                let sweep = json!({"sketch": profile, "path_sketch": axis, "path": ["axis"], "twist": deg(twist), "operation": "new", "name": name, "body_name": name});
+                run.feature("solid.sweep", sweep)?
+            };
+            run.finish()?;
+            out["body"] = json!(body);
+            out["profile_points"] = json!(sections[0].len());
+            if crowning > 0.0 {
+                out["crowning_mm"] = json!(crowning);
                 out["crowning_note"] = json!("each flank is thinned by crowning_mm at both faces, parabolically to nothing at mid-width, lofted through 7 sections");
             }
-            merge(&mut out, extra.take());
-            host.progress(1.0, "done");
+            merge(&mut out, extra);
             Ok(out)
         }
         Kind::Herringbone => {
@@ -385,28 +557,33 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
             let thickness = length(params, "thickness", 20.0)?;
             let pts = g.profile().map_err(profile_err)?;
             check_bore(c.bore, g.circles().root)?;
-            let name = format!("Herringbone gear z{} m{} {}deg", g.teeth, g.module, g.helix_angle);
+            let hole = c.bore > 0.0;
+            ring_fits("flank_points", c.flank_points, 2, "fewer teeth", |p| if hole { segments(SpurGear { flank_points: p, ..g.clone() }.profile()) } else { 0 })?;
             let half = thickness / 2.0;
             // Both halves start from the same profile at mid-width and sweep outwards. Equal
             // twists about their own directions of travel would make one helix; opposite twists
             // make the V. `hand` is the hand of the half on the +normal side.
             let twist = g.twist(half).to_degrees() * if right { 1.0 } else { -1.0 };
-            let (upper, lower, axis) = (name.clone(), format!("{name} lower"), format!("{name} axis"));
-            host.progress(0.1, "sketching profiles");
-            sketch_profile(host, c.plane, half, &upper, &pts, c.bore)?;
-            sketch_profile(host, c.plane, half, &lower, &pts, c.bore)?;
-            sketch_axis(host, c.plane, &axis, &[("up".into(), half, thickness), ("down".into(), half, 0.0)])?;
-            host.progress(0.4, "sweeping upper half");
-            sweep(host, &upper, &axis, "up", &name, true, json!({"twist": deg(twist)}))?;
-            if host.cancelled() {
-                return Err(Failure::Cancelled);
-            }
-            host.progress(0.7, "sweeping lower half");
-            sweep(host, &lower, &axis, "down", &name, false, json!({"twist": deg(-twist)}))?;
-            host.progress(1.0, "done");
-            let mut out = describe(&g, &name);
+            let stem = format!("Herringbone gear z{} m{} {}deg {}", g.teeth, g.module, g.helix_angle, hand_tag(right));
+            let mut run = Run::start(host, std::slice::from_ref(&stem))?;
+            let name = run.name(&stem);
+            let bore = [([0.0, 0.0], c.bore)];
+            run.progress(0.1, "sketching profiles");
+            let upper = run.sketch(c.plane, half, &format!("{name} upper profile"), &pts, &bore)?;
+            let lower = run.sketch(c.plane, half, &format!("{name} lower profile"), &pts, &bore)?;
+            let axis = run.axis(c.plane, &format!("{name} axis"), &[("up", half, thickness), ("down", half, 0.0)])?;
+            run.progress(0.4, "sweeping upper half");
+            let sweep = json!({"sketch": upper, "path_sketch": axis, "path": ["up"], "twist": deg(twist), "operation": "new", "name": format!("{name} upper half"), "body_name": name});
+            let body = run.feature("solid.sweep", sweep)?;
+            run.check_cancel()?;
+            run.progress(0.7, "sweeping lower half");
+            let sweep = json!({"sketch": lower, "path_sketch": axis, "path": ["down"], "twist": deg(-twist), "operation": "join", "targets": [body], "name": format!("{name} lower half")});
+            run.feature("solid.sweep", sweep)?;
+            run.finish()?;
+            let mut out = describe(&g);
             merge(&mut out, json!({
-                "upper_hand": if right { "right" } else { "left" },
+                "body": body,
+                "upper_hand": hand_name(right),
                 "twist_each_half_deg": twist.abs(),
                 "profile_points": pts.len(),
                 "mating_note": "a mating herringbone gear needs the same helix angle and the opposite hand; herringbone gears need no thrust bearing because the halves cancel",
@@ -423,13 +600,15 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
                 flank_points: c.flank_points,
                 face_width: num(params, "face_width", 0.0)?,
             };
-            let name = format!("Bevel gear z{}:{} m{}", b.teeth, b.mate_teeth, b.module);
-            let pts = cone_gear(host, &c, &b, &name, 0.0)?;
+            let pts = cone_profile(&c, &b)?;
+            let stem = format!("Bevel gear z{}:{} m{}", b.teeth, b.mate_teeth, b.module);
+            let mut run = Run::start(host, std::slice::from_ref(&stem))?;
+            let name = run.name(&stem);
+            let body = cone_gear(&mut run, &c, &b, &pts, &name, 0.0)?;
+            run.finish()?;
             let delta = b.pitch_angle();
-            let len = b.axial_length();
-            host.progress(1.0, "done");
             Ok(json!({
-                "body": name,
+                "body": body,
                 "teeth": b.teeth,
                 "mate_teeth": b.mate_teeth,
                 "module_mm": b.module,
@@ -439,9 +618,9 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
                 "outside_diameter_mm": 2.0 * (b.pitch_radius() + b.module * delta.cos()),
                 "cone_distance_mm": b.cone_distance(),
                 "face_width_mm": b.face(),
-                "axial_length_mm": len,
+                "axial_length_mm": b.axial_length(),
                 "apex_distance_mm": b.apex_distance(),
-                "profile_points": pts,
+                "profile_points": pts.len(),
                 "mating_note": "make the mate with teeth and mate_teeth swapped; the two axes meet at 90 degrees at the cone apex, apex_distance_mm along each gear's axis from its heel plane",
                 "approximation": "Tredgold's back-cone approximation, the usual way straight bevel teeth are drawn",
             }))
@@ -458,24 +637,28 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
             let thickness = length(params, "thickness", 10.0)?;
             let pinion_teeth = int(params, "pinion_teeth", 16)?;
             let rack_pts = r.profile().map_err(profile_err)?;
-            // Check the pinion before any command runs.
+            // The pinion is checked before any command runs too.
             let pinion = if pinion_teeth > 0 {
                 let g = r.pinion_with(pinion_teeth, c.flank_points, mods(params)?);
-                let (pts, centre) = r.pinion_in_mesh(&g, r.teeth / 2).map_err(profile_err)?;
-                let bore = num(params, "pinion_bore", 0.0)?;
-                check_bore(bore, g.circles().root).map_err(|_| {
-                    Failure::Input("pinion_bore", format!("must be 0 (none) or less than {:.3} mm", 1.8 * g.circles().root))
+                let (pts, centre) = r.pinion_in_mesh(&g, r.teeth / 2).map_err(|(field, why)| match field {
+                    "teeth" => Failure::Input("pinion_teeth", format!("{why} (0 builds the rack alone)")),
+                    _ => Failure::Input(field, why),
                 })?;
+                let bore = num(params, "pinion_bore", 0.0)?;
+                check_bore(bore, g.circles().root).map_err(as_field("pinion_bore"))?;
+                ring_fits("flank_points", c.flank_points, 2, "fewer pinion teeth", |p| if bore > 0.0 { segments(SpurGear { flank_points: p, ..g.clone() }.profile()) } else { 0 })?;
                 Some((g, pts, centre, bore))
             } else {
                 None
             };
-            let name = format!("Rack m{} x{}", r.module, r.teeth);
-            host.progress(0.1, "sketching rack");
-            sketch_profile(host, c.plane, 0.0, &name, &rack_pts, 0.0)?;
-            host.run("solid.extrude", json!({"sketch": name, "distance": thickness, "operation": "new", "body_name": name}))?;
+            let rack_stem = format!("Rack m{} x{}", r.module, r.teeth);
+            let pinion_stem = pinion.as_ref().map(|(g, ..)| format!("Pinion z{} m{}", g.teeth, g.module));
+            let stems: Vec<String> = std::iter::once(rack_stem.clone()).chain(pinion_stem.clone()).collect();
+            let mut run = Run::start(host, &stems)?;
+            run.progress(0.1, "sketching rack");
+            let body = part(&mut run, c.plane, thickness, &rack_stem, &rack_pts, &[])?;
             let mut out = json!({
-                "body": name,
+                "body": body,
                 "teeth": r.teeth,
                 "module_mm": r.module,
                 "pressure_angle_deg": r.pressure_angle,
@@ -484,22 +667,21 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
                 "pitch_line": "sketch y = 0; tips at y = module, root at y = -1.25 module, back at y = -1.25 module - back",
                 "rack_points": rack_pts.len(),
             });
-            if let Some((g, pts, centre, bore)) = pinion {
-                let pname = format!("Pinion z{} m{}", g.teeth, g.module);
-                host.progress(0.5, "sketching pinion");
-                sketch_profile_at(host, c.plane, 0.0, &pname, &pts, bore, centre)?;
-                host.run("solid.extrude", json!({"sketch": pname, "distance": thickness, "operation": "new", "body_name": pname}))?;
-                let mut p = describe(&g, &pname);
+            if let (Some((g, pts, centre, bore)), Some(stem)) = (pinion, pinion_stem) {
+                run.progress(0.5, "sketching pinion");
+                let pinion_body = part(&mut run, c.plane, thickness, &stem, &pts, &[(centre, bore)])?;
+                let mut p = describe(&g);
                 if let Some(o) = p.as_object_mut() {
                     o.remove("centre_distance_note");
                 }
+                p["body"] = json!(pinion_body);
                 p["centre_in_sketch_mm"] = json!([centre[0], centre[1]]);
                 p["rack_travel_per_turn_mm"] = json!(r.pitch() * f64::from(g.teeth));
                 p["profile_points"] = json!(pts.len());
                 out["pinion"] = p;
                 out["mating_note"] = json!("the pinion's pitch circle touches the rack's pitch line; one pinion turn moves the rack rack_travel_per_turn_mm");
             }
-            host.progress(1.0, "done");
+            run.finish()?;
             Ok(out)
         }
         Kind::Hypoid => {
@@ -528,17 +710,20 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
             let (gear, pinion) = h.members().map_err(profile_err)?;
             let (m, right) = if build_pinion { (&pinion, pinion_right) } else { (&gear, !pinion_right) };
             let twist = m.twist.to_degrees() * if right { 1.0 } else { -1.0 };
-            let name = format!(
+            let pts = cone_profile(&c, &m.bevel)?;
+            let stem = format!(
                 "Hypoid {} z{}:{} m{} E{} {}",
                 if build_pinion { "pinion" } else { "gear" },
                 h.gear_teeth,
                 h.pinion_teeth,
                 h.module,
                 h.offset,
-                if right { "RH" } else { "LH" }
+                hand_tag(right)
             );
-            let pts = cone_gear(host, &c, &m.bevel, &name, twist)?;
-            host.progress(1.0, "done");
+            let mut run = Run::start(host, std::slice::from_ref(&stem))?;
+            let name = run.name(&stem);
+            let body = cone_gear(&mut run, &c, &m.bevel, &pts, &name, twist)?;
+            run.finish()?;
             let facts = |mm: &gear::HypoidMember| {
                 json!({
                     "teeth": mm.bevel.teeth,
@@ -553,9 +738,9 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
                 })
             };
             Ok(json!({
-                "body": name,
+                "body": body,
                 "member": if build_pinion { "pinion" } else { "gear" },
-                "hand": if right { "right" } else { "left" },
+                "hand": hand_name(right),
                 "twist_deg": twist,
                 "offset_mm": h.offset,
                 "offset_angle_deg": h.offset_angle().to_degrees(),
@@ -563,7 +748,7 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
                 "ratio": f64::from(h.gear_teeth) / f64::from(h.pinion_teeth),
                 "gear": facts(&gear),
                 "pinion": facts(&pinion),
-                "profile_points": pts,
+                "profile_points": pts.len(),
                 "mating_note": "run the entry again with the other member and the same inputs; the axes cross at 90 degrees, offset_mm apart, each apex about apex_distance_mm from its heel plane",
                 "approximation": "spiral bevel members sized by first-order hypoid rules (offset angle, pinion spiral angle, enlarged pinion); pitch cones are those of a bevel pair and the flanks are not machine-generated, so expect to tune backlash and placement",
             }))
@@ -581,14 +766,14 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
             let thickness = length(params, "thickness", 10.0)?;
             let pinion_teeth = int(params, "pinion_teeth", 0)?;
             let pts = g.profile(0.0).map_err(profile_err)?;
+            ring_fits("flank_points", c.flank_points, 2, "fewer teeth", |p| segments(InternalGear { flank_points: p, ..g.clone() }.profile(0.0)))?;
             let gc = g.circles();
-            let name = format!("Internal gear z{} m{}", g.teeth, g.module);
-            host.progress(0.1, "sketching ring");
+            let stem = format!("Internal gear z{} m{}", g.teeth, g.module);
+            let mut run = Run::start(host, std::slice::from_ref(&stem))?;
+            run.progress(0.1, "sketching ring");
             // The outer circle and the toothed inner outline: the region between them is the ring.
-            sketch_profile(host, c.plane, 0.0, &name, &pts, 2.0 * g.outer_radius())?;
-            host.progress(0.6, "extruding");
-            host.run("solid.extrude", json!({"sketch": name, "distance": thickness, "operation": "new", "body_name": name}))?;
-            host.progress(1.0, "done");
+            let body = part(&mut run, c.plane, thickness, &stem, &pts, &[([0.0, 0.0], 2.0 * g.outer_radius())])?;
+            run.finish()?;
             let mut warnings = Vec::new();
             if pinion_teeth > 0 && g.teeth < pinion_teeth + g.min_difference() {
                 warnings.push(format!(
@@ -600,7 +785,7 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
                 warnings.push("the ring's tooth tips lie inside the base circle, so their last part is radial, not involute".to_string());
             }
             Ok(json!({
-                "body": name,
+                "body": body,
                 "teeth": g.teeth,
                 "module_mm": g.module,
                 "pressure_angle_deg": g.pressure_angle,
@@ -629,37 +814,35 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
             let thickness = length(params, "thickness", 10.0)?;
             let ((sun, _), planets, (ring, _)) = p.layout().map_err(profile_err)?;
             let sun_bore = num(params, "sun_bore", 0.0)?;
-            check_bore(sun_bore, p.carrier_radius() - module * f64::from(p.planet_teeth) / 2.0 - 1.25 * module)
-                .map_err(|f| match f { Failure::Input(_, r) => Failure::Input("sun_bore", r), other => other })?;
+            check_bore(sun_bore, p.carrier_radius() - module * f64::from(p.planet_teeth) / 2.0 - 1.25 * module).map_err(as_field("sun_bore"))?;
             let planet_bore = num(params, "planet_bore", 0.0)?;
-            check_bore(planet_bore, module * f64::from(p.planet_teeth) / 2.0 - 1.25 * module)
-                .map_err(|f| match f { Failure::Input(_, r) => Failure::Input("planet_bore", r), other => other })?;
+            check_bore(planet_bore, module * f64::from(p.planet_teeth) / 2.0 - 1.25 * module).map_err(as_field("planet_bore"))?;
+            // The ring is always one; the sun and the planets when they have bores.
+            ring_fits("flank_points", c.flank_points, 2, "fewer teeth", |q| {
+                Planetary { flank_points: q, ..p.clone() }.layout().map_or(usize::MAX, |((s, _), pl, (r, _))| {
+                    let planet = pl.first().map_or(0, |(v, _)| v.len());
+                    r.len().max(if sun_bore > 0.0 { s.len() } else { 0 }).max(if planet_bore > 0.0 { planet } else { 0 })
+                })
+            })?;
 
             let z = p.ring_teeth();
             let tag = format!("z{}/{}/{} m{}", p.sun_teeth, p.planet_teeth, z, module);
-            let mut bodies = Vec::new();
-            let mut extrude = |host: &mut dyn Host, name: &str| -> Result<(), Failure> {
-                host.run("solid.extrude", json!({"sketch": name, "distance": thickness, "operation": "new", "body_name": name}))?;
-                bodies.push(name.to_string());
-                Ok(())
-            };
-            host.progress(0.05, "sun");
-            let sun_name = format!("Sun {tag}");
-            sketch_profile(host, c.plane, 0.0, &sun_name, &sun, sun_bore)?;
-            extrude(host, &sun_name)?;
+            let sun_stem = format!("Sun {tag}");
+            let planet_stems: Vec<String> = (1..=planets.len()).map(|i| format!("Planet {i} {tag}")).collect();
+            let ring_stem = format!("Ring {tag}");
+            let stems: Vec<String> = std::iter::once(sun_stem.clone()).chain(planet_stems.iter().cloned()).chain([ring_stem.clone()]).collect();
+            let mut run = Run::start(host, &stems)?;
+            run.progress(0.05, "sun");
+            let mut bodies = vec![part(&mut run, c.plane, thickness, &sun_stem, &sun, &[([0.0, 0.0], sun_bore)])?];
             let mut centres = Vec::new();
-            for (i, (pts, centre)) in planets.iter().enumerate() {
-                host.progress(0.1 + 0.6 * i as f32 / planets.len() as f32, "planets");
-                let name = format!("Planet {} {tag}", i + 1);
-                sketch_profile_at(host, c.plane, 0.0, &name, pts, planet_bore, *centre)?;
-                extrude(host, &name)?;
+            for (i, ((pts, centre), stem)) in planets.iter().zip(&planet_stems).enumerate() {
+                run.progress(0.1 + 0.6 * i as f32 / planets.len() as f32, "planets");
+                bodies.push(part(&mut run, c.plane, thickness, stem, pts, &[(*centre, planet_bore)])?);
                 centres.push(json!([round(centre[0]), round(centre[1])]));
             }
-            host.progress(0.8, "ring");
-            let ring_name = format!("Ring {tag}");
-            sketch_profile(host, c.plane, 0.0, &ring_name, &ring, 2.0 * p.ring().outer_radius())?;
-            extrude(host, &ring_name)?;
-            host.progress(1.0, "done");
+            run.progress(0.8, "ring");
+            bodies.push(part(&mut run, c.plane, thickness, &ring_stem, &ring, &[([0.0, 0.0], 2.0 * p.ring().outer_radius())])?);
+            run.finish()?;
             let limit = 2.0 / p.pressure_angle.to_radians().sin().powi(2);
             let warnings: Vec<String> = [p.sun_teeth, p.planet_teeth]
                 .iter()
@@ -698,22 +881,24 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
             let ((gear_pts, _), (mate_pts, mate_centre)) = g.pair().map_err(profile_err)?;
             check_bore(c.bore, g.root_radius())?;
             let mate_bore = num(params, "mate_bore", 0.0)?;
-            check_bore(mate_bore, g.mate().root_radius())
-                .map_err(|f| match f { Failure::Input(_, r) => Failure::Input("mate_bore", r), other => other })?;
-            let name = format!("Cycloidal gear z{} m{}", g.teeth, g.module);
-            let mate_name = format!("Cycloidal gear z{} m{}", g.mate_teeth, g.module);
-            let mate_name = if mate_name == name { format!("{mate_name} mate") } else { mate_name };
-            host.progress(0.1, "gear");
-            sketch_profile(host, c.plane, 0.0, &name, &gear_pts, c.bore)?;
-            host.run("solid.extrude", json!({"sketch": name, "distance": thickness, "operation": "new", "body_name": name}))?;
-            let mut bodies = vec![name.clone()];
+            check_bore(mate_bore, g.mate().root_radius()).map_err(as_field("mate_bore"))?;
+            ring_fits("flank_points", g.flank_points, 2, "fewer teeth", |q| {
+                CycloidalGear { flank_points: q, ..g.clone() }.pair().map_or(usize::MAX, |((a, _), (b, _))| {
+                    (if c.bore > 0.0 { a.len() } else { 0 }).max(if both && mate_bore > 0.0 { b.len() } else { 0 })
+                })
+            })?;
+            let stem = format!("Cycloidal gear z{} m{}", g.teeth, g.module);
+            let mate_stem = format!("Cycloidal gear z{} m{}", g.mate_teeth, g.module);
+            let mate_stem = if mate_stem == stem { format!("{mate_stem} mate") } else { mate_stem };
+            let stems = if both { vec![stem.clone(), mate_stem.clone()] } else { vec![stem.clone()] };
+            let mut run = Run::start(host, &stems)?;
+            run.progress(0.1, "gear");
+            let mut bodies = vec![part(&mut run, c.plane, thickness, &stem, &gear_pts, &[([0.0, 0.0], c.bore)])?];
             if both {
-                host.progress(0.5, "mate");
-                sketch_profile_at(host, c.plane, 0.0, &mate_name, &mate_pts, mate_bore, mate_centre)?;
-                host.run("solid.extrude", json!({"sketch": mate_name, "distance": thickness, "operation": "new", "body_name": mate_name}))?;
-                bodies.push(mate_name);
+                run.progress(0.5, "mate");
+                bodies.push(part(&mut run, c.plane, thickness, &mate_stem, &mate_pts, &[(mate_centre, mate_bore)])?);
             }
-            host.progress(1.0, "done");
+            run.finish()?;
             Ok(json!({
                 "bodies": bodies,
                 "teeth": g.teeth,
@@ -743,15 +928,23 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
             let disc = d.disc().map_err(profile_err)?;
             let bore = d.housing_bore().map_err(profile_err)?;
             let e = d.eccentricity;
-            // The disc's smallest radius about its own centre bounds what can be cut from it.
+            // The disc's smallest radius about its own centre bounds what can be cut from it; a
+            // bore keeps a 2 mm wall to it.
             let inner = disc.iter().map(|p| p[0].hypot(p[1])).fold(f64::MAX, f64::min);
+            let max_bore = 2.0 * inner - 4.0;
             let disc_bore = num(params, "disc_bore", 0.0)?;
-            if !(disc_bore >= 0.0 && disc_bore < 2.0 * inner - 4.0) {
-                return Err(Failure::Input("disc_bore", format!("must be 0 (none) or less than {:.3} mm", 2.0 * inner - 4.0)));
+            if !(disc_bore == 0.0 || (disc_bore > 0.0 && disc_bore < max_bore)) {
+                let why = if max_bore > 0.0 {
+                    format!("must be 0 (none) or less than {max_bore:.3} mm")
+                } else {
+                    "must be 0: this disc leaves no room for a bore".to_string()
+                };
+                return Err(Failure::Input("disc_bore", why));
             }
             let holes = int(params, "output_holes", 0)?;
             let out_pin = num(params, "output_pin_diameter", 5.0)?;
-            let out_circle = num(params, "output_circle_diameter", (disc_bore / 2.0 + inner) / 1.0)? / 2.0;
+            // Default: the holes' circle lies midway between the bore and the lobes.
+            let out_circle = num(params, "output_circle_diameter", disc_bore / 2.0 + inner)? / 2.0;
             let hole_d = out_pin + 2.0 * e;
             if holes > 0 {
                 if holes > 24 {
@@ -762,7 +955,7 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
                 }
                 let fits = out_circle - hole_d / 2.0 > disc_bore / 2.0 + 1.0
                     && out_circle + hole_d / 2.0 < inner - 1.0
-                    && 2.0 * out_circle * (PI / f64::from(holes)).sin() > hole_d + 1.0;
+                    && (holes == 1 || 2.0 * out_circle * (PI / f64::from(holes)).sin() > hole_d + 1.0);
                 if !fits {
                     return Err(Failure::Input(
                         "output_holes",
@@ -770,31 +963,29 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
                     ));
                 }
             }
+            // The housing is always a ring; the disc when it has a bore or holes.
+            ring_fits("lobe_points", d.lobe_points, 8, "fewer pins", |q| {
+                let d = CycloidalDrive { lobe_points: q, ..d.clone() };
+                segments(d.housing_bore()).max(if disc_bore > 0.0 || holes > 0 { segments(d.disc()) } else { 0 })
+            })?;
             let tag = format!("{} pins", d.pins);
-            let disc_name = format!("Cycloid disc {tag}");
-            let housing_name = format!("Pin housing {tag}");
-            host.progress(0.1, "disc");
+            let disc_stem = format!("Cycloid disc {tag}");
+            let housing_stem = format!("Pin housing {tag}");
+            // The disc sits as it does with the eccentric pointing along +x; its bore and output
+            // holes are about its own centre.
             let disc_pts: Vec<[f64; 2]> = disc.iter().map(|p| [p[0] + e, p[1]]).collect();
-            host.run("sketch.create", json!({"plane": c.plane, "name": disc_name}))?;
-            let pts: Vec<Value> = disc_pts.iter().map(|p| json!([round(p[0]), round(p[1])])).collect();
-            host.run("sketch.line", json!({"points": pts, "closed": true}))?;
-            if disc_bore > 0.0 {
-                host.run("sketch.circle.center", json!({"center": [round(e), 0.0], "diameter": disc_bore}))?;
-            }
-            // Output holes on a circle about the disc's own centre.
-            for k in 0..holes {
+            let mut circles = vec![([e, 0.0], disc_bore)];
+            circles.extend((0..holes).map(|k| {
                 let a = 2.0 * PI * f64::from(k) / f64::from(holes);
-                host.run("sketch.circle.center", json!({"center": [round(e + out_circle * a.cos()), round(out_circle * a.sin())], "diameter": round(hole_d)}))?;
-            }
-            host.run("sketch.finish", json!({}))?;
-            if host.cancelled() {
-                return Err(Failure::Cancelled);
-            }
-            host.run("solid.extrude", json!({"sketch": disc_name, "distance": thickness, "operation": "new", "body_name": disc_name}))?;
-            host.progress(0.6, "housing");
-            sketch_profile(host, c.plane, 0.0, &housing_name, &bore, 2.0 * (d.pin_circle + wall))?;
-            host.run("solid.extrude", json!({"sketch": housing_name, "distance": thickness, "operation": "new", "body_name": housing_name}))?;
-            host.progress(1.0, "done");
+                ([e + out_circle * a.cos(), out_circle * a.sin()], hole_d)
+            }));
+            let mut run = Run::start(host, &[disc_stem.clone(), housing_stem.clone()])?;
+            run.progress(0.1, "disc");
+            let disc_body = part(&mut run, c.plane, thickness, &disc_stem, &disc_pts, &circles)?;
+            run.check_cancel()?;
+            run.progress(0.6, "housing");
+            let housing_body = part(&mut run, c.plane, thickness, &housing_stem, &bore, &[([0.0, 0.0], 2.0 * (d.pin_circle + wall))])?;
+            run.finish()?;
             let output = if holes > 0 {
                 json!({"holes": holes, "hole_diameter_mm": hole_d, "pin_diameter_mm": out_pin, "circle_diameter_mm": 2.0 * out_circle,
                        "note": "output pins sit on a carrier centred on the drive's axis, on this circle; each orbits inside its hole"})
@@ -802,7 +993,7 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
                 Value::Null
             };
             Ok(json!({
-                "bodies": [disc_name, housing_name],
+                "bodies": [disc_body, housing_body],
                 "pins": d.pins,
                 "lobes": d.pins - 1,
                 "ratio": d.ratio(),
@@ -824,42 +1015,44 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
             check_bore(c.bore, wc.root)?;
             let lead = w.lead();
             let len = length(params, "length", 6.0 * PI * w.module)?;
-            let turns = len / lead;
-            if turns > 40.0 {
+            if len / lead > 40.0 {
                 return Err(Failure::Input("length", format!("must be at most 40 turns of the thread ({:.1} mm)", 40.0 * lead)));
             }
-            let sign = if right { 1.0 } else { -1.0 };
-            // A sweep twists at most four turns: build longer worms from joined sections.
-            let sections = (turns / 3.5).ceil().max(1.0) as usize;
-            let seg = len / sections as f64;
-            let seg_twist = sign * 2.0 * PI * seg / lead;
-            let name = format!("Worm m{} x{} {}", w.module, w.starts, if right { "RH" } else { "LH" });
-            let axis = format!("{name} axis");
-            let segments: Vec<(String, f64, f64)> =
-                (0..sections).map(|k| (format!("s{k}"), seg * k as f64, seg * (k + 1) as f64)).collect();
-            host.progress(0.05, "sketching thread sections");
-            let mut points = 0;
-            let mut profiles = Vec::with_capacity(sections);
-            for k in 0..sections {
-                let pts = w.section(seg_twist * k as f64).map_err(profile_err)?;
-                points = pts.len();
-                let sk = if k == 0 { name.clone() } else { format!("{name} section {}", k + 1) };
-                sketch_profile(host, c.plane, seg * k as f64, &sk, &pts, c.bore)?;
-                profiles.push(sk);
+            // The thread is its axial section coiled one turn per lead around a core cylinder, the
+            // exact ZA thread. Each start's section sits a lead below the worm (start k is k axial
+            // pitches on), and each coil climbs two leads past its length; cutting to length
+            // leaves the thread running out square at both ends.
+            let sections = (0..w.starts)
+                .map(|k| w.axial_section(f64::from(k) * PI * w.module - lead))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(profile_err)?;
+            let stem = format!("Worm m{} x{} {}", w.module, w.starts, hand_tag(right));
+            let mut run = Run::start(host, std::slice::from_ref(&stem))?;
+            let name = run.name(&stem);
+            let (section_plane, axis) = coil_frame(c.plane);
+            run.progress(0.05, "core");
+            let core = run.sketch(c.plane, 0.0, &format!("{name} core"), &[], &[([0.0, 0.0], 2.0 * wc.root), ([0.0, 0.0], c.bore)])?;
+            let body = run.feature("solid.extrude", json!({"sketch": core, "distance": round(len), "operation": "new", "name": name, "body_name": name}))?;
+            for (k, section) in sections.iter().enumerate() {
+                run.check_cancel()?;
+                run.progress(0.1 + 0.75 * k as f32 / sections.len() as f32, "winding the thread");
+                let thread = if w.starts == 1 { format!("{name} thread") } else { format!("{name} thread {}", k + 1) };
+                let pts: Vec<[f64; 2]> = section.iter().map(|&[r, z]| coil_point(c.plane, r, z)).collect();
+                let sketch = run.sketch(section_plane, 0.0, &format!("{thread} section"), &pts, &[])?;
+                let coil = json!({"sketch": sketch, "axis": axis, "pitch": round(lead), "height": round(len + 2.0 * lead),
+                                  "clockwise": !right, "operation": "join", "targets": [body], "name": thread});
+                run.feature("solid.coil", coil)?;
             }
-            sketch_axis(host, c.plane, &axis, &segments)?;
-            for (k, sk) in profiles.iter().enumerate() {
-                host.progress(0.2 + 0.8 * k as f32 / sections as f32, "sweeping thread");
-                sweep(host, sk, &axis, &segments[k].0, &name, k == 0, json!({"twist": deg(seg_twist.to_degrees())}))?;
-                if host.cancelled() {
-                    return Err(Failure::Cancelled);
-                }
-            }
-            host.progress(1.0, "done");
+            run.check_cancel()?;
+            run.progress(0.9, "cutting to length");
+            let ends = run.sketch(c.plane, 0.0, &format!("{name} length"), &[], &[([0.0, 0.0], 2.0 * (wc.tip + w.module))])?;
+            let cut = json!({"sketch": ends, "distance": round(len), "operation": "intersect", "targets": [body], "name": format!("{name} cut to length")});
+            run.feature("solid.extrude", cut)?;
+            run.finish()?;
             Ok(json!({
-                "body": name,
+                "body": body,
                 "starts": w.starts,
-                "hand": if right { "right" } else { "left" },
+                "hand": hand_name(right),
                 "axial_module_mm": w.module,
                 "axial_pitch_mm": PI * w.module,
                 "lead_mm": lead,
@@ -868,42 +1061,42 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
                 "tip_diameter_mm": 2.0 * wc.tip,
                 "root_diameter_mm": 2.0 * wc.root,
                 "length_mm": len,
-                "sections": sections,
-                "profile_points": points,
+                "turns": len / lead,
                 "mating_note": "make the wheel with the worm-wheel entry using the same module, starts, diameter factor, pressure angle and hand",
             }))
         }
     }
 }
 
-/// A cone gear: the heel profile swept towards the apex while it shrinks (and turns by
-/// `twist_deg`, for spiral teeth); then the bore, cut through this body only. Returns the
-/// profile's point count.
-fn cone_gear(host: &mut dyn Host, c: &Common, b: &BevelGear, name: &str, twist_deg: f64) -> Result<usize, Failure> {
+/// A cone gear's heel profile, once the bore is known to clear the toe's root too.
+fn cone_profile(c: &Common, b: &BevelGear) -> Result<Vec<[f64; 2]>, Failure> {
     let pts = b.profile().map_err(profile_err)?;
     let root = b.pitch_radius() - 1.25 * b.module * b.pitch_angle().cos();
-    // The bore must clear the toe's root too.
     check_bore(c.bore, root * b.toe_scale())?;
-    let axis = format!("{name} axis");
+    Ok(pts)
+}
+
+/// A cone gear: the heel profile swept towards the apex while it shrinks (and turns by
+/// `twist_deg`, for spiral teeth); then the bore, cut through this body only. Returns the body.
+fn cone_gear(run: &mut Run, c: &Common, b: &BevelGear, pts: &[[f64; 2]], name: &str, twist_deg: f64) -> Result<String, Failure> {
     let len = b.axial_length();
-    host.progress(0.1, "sketching heel profile");
-    sketch_profile(host, c.plane, 0.0, name, &pts, 0.0)?;
-    sketch_axis(host, c.plane, &axis, &[("axis".into(), 0.0, len)])?;
-    host.progress(0.4, "sweeping teeth towards the apex");
-    let mut opts = json!({"scale": round(b.toe_scale()).to_string()});
+    run.progress(0.1, "sketching heel profile");
+    let profile = run.sketch(c.plane, 0.0, &format!("{name} profile"), pts, &[])?;
+    let axis = run.axis(c.plane, &format!("{name} axis"), &[("axis", 0.0, len)])?;
+    run.progress(0.4, "sweeping teeth towards the apex");
+    let mut sweep = json!({"sketch": profile, "path_sketch": axis, "path": ["axis"], "scale": round(b.toe_scale()).to_string(),
+                           "operation": "new", "name": name, "body_name": name});
     if twist_deg != 0.0 {
-        opts["twist"] = json!(deg(twist_deg));
+        sweep["twist"] = json!(deg(twist_deg));
     }
-    sweep(host, name, &axis, "axis", name, true, opts)?;
+    let body = run.feature("solid.sweep", sweep)?;
     if c.bore > 0.0 {
-        host.progress(0.8, "boring");
-        let bore = format!("{name} bore");
-        host.run("sketch.create", json!({"plane": c.plane, "name": bore}))?;
-        host.run("sketch.circle.center", json!({"center": [0, 0], "diameter": c.bore}))?;
-        host.run("sketch.finish", json!({}))?;
-        host.run("solid.extrude", json!({"sketch": bore, "distance": round(len), "operation": "cut", "targets": [name]}))?;
+        run.check_cancel()?;
+        run.progress(0.8, "boring");
+        let bore = run.sketch(c.plane, 0.0, &format!("{name} bore"), &[], &[([0.0, 0.0], c.bore)])?;
+        run.feature("solid.extrude", json!({"sketch": bore, "distance": round(len), "operation": "cut", "targets": [body], "name": format!("{name} bore cut")}))?;
     }
-    Ok(pts.len())
+    Ok(body)
 }
 
 fn worm(params: &Value, c: &Common) -> Result<Worm, Failure> {
@@ -944,6 +1137,11 @@ mod component {
     impl Host for Wasm {
         fn run(&mut self, command: &str, args: Value) -> Result<Value, Failure> {
             match commands::run(command, &args.to_string()) {
+                // The plugin reads sketch ids, the design's names and the bodies a feature made.
+                // A drawing command's reply can list thousands of new ids: not worth parsing.
+                Ok(_) if matches!(command, "sketch.line" | "sketch.circle.center" | "sketch.finish" | "browser.visibility") => {
+                    Ok(Value::Null)
+                }
                 Ok(text) => Ok(serde_json::from_str(&text).unwrap_or(Value::Null)),
                 Err(e) => Err(Failure::Command(command.to_string(), format!("{e:?}"))),
             }
@@ -983,341 +1181,4 @@ mod component {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[derive(Default)]
-    struct Fake(Vec<(String, Value)>);
-    impl Host for Fake {
-        fn run(&mut self, command: &str, args: Value) -> Result<Value, Failure> {
-            self.0.push((command.into(), args));
-            Ok(json!({}))
-        }
-        fn progress(&mut self, _: f32, _: &str) {}
-        fn cancelled(&mut self) -> bool {
-            false
-        }
-    }
-
-    #[test]
-    fn issues_sketch_then_extrude() {
-        let mut h = Fake::default();
-        let out = build(&mut h, Kind::Spur, &json!({"teeth": 24, "module": 1.5, "bore": 8, "thickness": 6})).unwrap();
-        let cmds: Vec<&str> = h.0.iter().map(|(c, _)| c.as_str()).collect();
-        assert_eq!(cmds, ["sketch.create", "sketch.line", "sketch.circle.center", "sketch.finish", "solid.extrude"]);
-        assert_eq!(h.0[1].1["closed"], json!(true));
-        assert_eq!(out["pitch_diameter_mm"], json!(36.0));
-        assert_eq!(h.0[4].1["distance"], json!(6.0));
-    }
-
-    #[test]
-    fn bad_input_issues_no_commands() {
-        for p in [json!({"teeth": 3}), json!({"plane": "QQ"}), json!({"bore": 1000}), json!({"thickness": -1}), json!({"module": "x"})] {
-            let mut h = Fake::default();
-            assert!(build(&mut h, Kind::Spur, &p).is_err(), "{p}");
-            assert!(h.0.is_empty());
-        }
-    }
-
-    #[test]
-    fn helical_sweeps_along_the_axis_with_twist() {
-        let mut h = Fake::default();
-        let out = build(&mut h, Kind::Helical, &json!({"teeth": 20, "module": 2, "helix_angle": 30, "thickness": 12})).unwrap();
-        let cmds: Vec<&str> = h.0.iter().map(|(c, _)| c.as_str()).collect();
-        assert_eq!(cmds, ["sketch.create", "sketch.line", "sketch.finish", "sketch.create", "sketch.line", "sketch.finish", "solid.sweep"]);
-        // XY profile: path drawn on XZ, where world +Z is sketch -y.
-        assert_eq!(h.0[3].1["plane"], json!("XZ"));
-        assert_eq!(h.0[4].1["points"], json!([[0.0, 0.0], [0.0, -12.0]]));
-        let sweep = &h.0[6].1;
-        assert_eq!(sweep["sketch"], h.0[0].1["name"]);
-        assert_eq!(sweep["path_sketch"], h.0[3].1["name"]);
-        let r = 20.0 / 30f64.to_radians().cos();
-        let want = (12.0 * 30f64.to_radians().tan() / r).to_degrees();
-        assert!((out["twist_deg"].as_f64().unwrap() - want).abs() < 1e-9);
-        assert_eq!(sweep["twist"], json!(format!("{want:.6} deg")));
-
-        let mut h = Fake::default();
-        let out = build(&mut h, Kind::Helical, &json!({"hand": "left", "plane": "YZ", "thickness": 12})).unwrap();
-        assert!(out["twist_deg"].as_f64().unwrap() < 0.0);
-        assert_eq!(h.0[4].1["points"], json!([[0.0, 0.0], [12.0, 0.0]]));
-    }
-
-    #[test]
-    fn helical_refuses_bad_helix_and_hand() {
-        for p in [json!({"helix_angle": 0}), json!({"helix_angle": 50}), json!({"hand": "up"})] {
-            let mut h = Fake::default();
-            assert!(build(&mut h, Kind::Helical, &p).is_err(), "{p}");
-            assert!(h.0.is_empty());
-        }
-    }
-
-    fn names(h: &Fake) -> Vec<&str> {
-        h.0.iter().map(|(c, _)| c.as_str()).collect()
-    }
-
-    #[test]
-    fn herringbone_sweeps_both_halves_out_from_the_middle_with_opposite_twists() {
-        let mut h = Fake::default();
-        let out = build(&mut h, Kind::Herringbone, &json!({"thickness": 20, "helix_angle": 30, "bore": 6})).unwrap();
-        assert_eq!(
-            names(&h),
-            [
-                "sketch.create", "sketch.line", "sketch.circle.center", "sketch.finish",
-                "sketch.create", "sketch.line", "sketch.circle.center", "sketch.finish",
-                "sketch.create", "sketch.line", "sketch.line", "sketch.finish",
-                "solid.sweep", "solid.sweep",
-            ]
-        );
-        assert_eq!(h.0[0].1["offset"], json!(10.0));
-        assert_eq!(h.0[4].1["offset"], json!(10.0));
-        assert_eq!(h.0[9].1["points"], json!([[0.0, -10.0], [0.0, -20.0]]));
-        assert_eq!(h.0[10].1["points"], json!([[0.0, -10.0], [0.0, 0.0]]));
-        let (up, down) = (&h.0[12].1, &h.0[13].1);
-        assert_eq!((up["operation"].clone(), down["operation"].clone()), (json!("new"), json!("join")));
-        assert_eq!(down["targets"], json!([up["body_name"].clone()]));
-        assert_ne!(up["sketch"], down["sketch"]);
-        let t = out["twist_each_half_deg"].as_f64().unwrap();
-        assert_eq!(up["twist"], json!(format!("{t:.6} deg")));
-        assert_eq!(down["twist"], json!(format!("{:.6} deg", -t)));
-    }
-
-    #[test]
-    fn bevel_sweeps_towards_the_apex_and_bores_only_itself() {
-        let mut h = Fake::default();
-        let out = build(&mut h, Kind::Bevel, &json!({"teeth": 20, "mate_teeth": 40, "bore": 8})).unwrap();
-        assert_eq!(
-            names(&h),
-            [
-                "sketch.create", "sketch.line", "sketch.finish",
-                "sketch.create", "sketch.line", "sketch.finish",
-                "solid.sweep",
-                "sketch.create", "sketch.circle.center", "sketch.finish", "solid.extrude",
-            ]
-        );
-        assert_eq!(h.0[6].1["scale"], json!("0.666667"));
-        assert!(h.0[6].1.get("twist").is_none());
-        let cut = &h.0[10].1;
-        assert_eq!((cut["operation"].clone(), cut["targets"].clone()), (json!("cut"), json!([out["body"].clone()])));
-        assert!((out["pitch_angle_deg"].as_f64().unwrap() - 0.5f64.atan().to_degrees()).abs() < 1e-9);
-        // The mate is the other half of the 90-degree pair.
-        let mut h2 = Fake::default();
-        let mate = build(&mut h2, Kind::Bevel, &json!({"teeth": 40, "mate_teeth": 20})).unwrap();
-        let sum = out["pitch_angle_deg"].as_f64().unwrap() + mate["pitch_angle_deg"].as_f64().unwrap();
-        assert!((sum - 90.0).abs() < 1e-9);
-        assert!((out["cone_distance_mm"].as_f64().unwrap() - mate["cone_distance_mm"].as_f64().unwrap()).abs() < 1e-9);
-    }
-
-    #[test]
-    fn long_worms_are_joined_sections_that_line_up() {
-        let mut h = Fake::default();
-        // 10 turns of a single-start m2 worm: three sections of 3.33 turns.
-        let lead = PI * 2.0;
-        let out = build(&mut h, Kind::Worm, &json!({"length": 10.0 * lead})).unwrap();
-        assert_eq!(out["sections"], json!(3));
-        let sweeps: Vec<&Value> = h.0.iter().filter(|(c, _)| c == "solid.sweep").map(|(_, a)| a).collect();
-        assert_eq!(sweeps.len(), 3);
-        assert_eq!(sweeps[0]["operation"], json!("new"));
-        assert!(sweeps[1..].iter().all(|s| s["operation"] == json!("join")));
-        let twist: f64 = sweeps[0]["twist"].as_str().unwrap().trim_end_matches(" deg").parse().unwrap();
-        assert!((twist - 1200.0).abs() < 1e-6);
-        // Each section's sketch starts where the previous sweep ended, turned by its twist.
-        let creates: Vec<&Value> = h.0.iter().filter(|(c, a)| c == "sketch.create" && a["plane"] == json!("XY")).map(|(_, a)| a).collect();
-        assert_eq!(creates.len(), 3);
-        assert!((creates[2]["offset"].as_f64().unwrap() - 2.0 * 10.0 * lead / 3.0).abs() < 1e-5);
-        let lines: Vec<&Value> = h.0.iter().filter(|(c, a)| c == "sketch.line" && a["closed"] == json!(true)).map(|(_, a)| a).collect();
-        let first_angle = |v: &Value| v["points"][0][1].as_f64().unwrap().atan2(v["points"][0][0].as_f64().unwrap());
-        let turned = (first_angle(lines[1]) - first_angle(lines[0])).rem_euclid(2.0 * PI);
-        assert!((turned - 1200f64.to_radians().rem_euclid(2.0 * PI)).abs() < 1e-5);
-
-        let mut h = Fake::default();
-        assert!(build(&mut h, Kind::Worm, &json!({"length": 41.0 * lead})).is_err());
-        assert!(h.0.is_empty());
-    }
-
-    #[test]
-    fn worm_wheel_is_a_helical_gear_at_the_worm_lead_angle() {
-        let mut h = Fake::default();
-        let out = build(&mut h, Kind::WormWheel, &json!({"teeth": 30, "starts": 2, "diameter_factor": 10})).unwrap();
-        assert_eq!(names(&h).last(), Some(&"solid.sweep"));
-        assert!((out["helix_angle_deg"].as_f64().unwrap() - 0.2f64.atan().to_degrees()).abs() < 1e-9);
-        assert!((out["pitch_diameter_mm"].as_f64().unwrap() - 60.0).abs() < 1e-9);
-        assert!((out["centre_distance_mm"].as_f64().unwrap() - 40.0).abs() < 1e-9);
-        assert_eq!(out["ratio"], json!(15.0));
-    }
-
-    #[test]
-    fn rack_builds_the_bar_and_a_meshing_pinion() {
-        let mut h = Fake::default();
-        let out = build(&mut h, Kind::Rack, &json!({"teeth": 12, "pinion_teeth": 18, "pinion_bore": 6, "thickness": 8})).unwrap();
-        assert_eq!(
-            names(&h),
-            [
-                "sketch.create", "sketch.line", "sketch.finish", "solid.extrude",
-                "sketch.create", "sketch.line", "sketch.circle.center", "sketch.finish", "solid.extrude",
-            ]
-        );
-        assert_eq!(h.0[3].1["body_name"], out["body"]);
-        assert_eq!(h.0[8].1["body_name"], out["pinion"]["body"]);
-        assert_eq!(h.0[8].1["operation"], json!("new"));
-        // The pinion sits over rack tooth 6, its centre one pitch radius above the pitch line.
-        let centre = [6.5 * 2.0 * PI, 18.0];
-        assert_eq!(h.0[6].1["center"], json!([round(centre[0]), round(centre[1])]));
-        assert!((out["pinion"]["rack_travel_per_turn_mm"].as_f64().unwrap() - 36.0 * PI).abs() < 1e-9);
-
-        let mut h = Fake::default();
-        let out = build(&mut h, Kind::Rack, &json!({"pinion_teeth": 0})).unwrap();
-        assert_eq!(names(&h), ["sketch.create", "sketch.line", "sketch.finish", "solid.extrude"]);
-        assert!(out.get("pinion").is_none());
-    }
-
-    #[test]
-    fn rack_refuses_bad_input_before_any_command() {
-        for p in [json!({"teeth": 0}), json!({"pinion_teeth": 3}), json!({"pinion_bore": 100}), json!({"back": -1})] {
-            let mut h = Fake::default();
-            assert!(build(&mut h, Kind::Rack, &p).is_err(), "{p}");
-            assert!(h.0.is_empty(), "{p}");
-        }
-    }
-
-    #[test]
-    fn hypoid_members_are_twisted_cone_sweeps_of_opposite_hand() {
-        let mut hg = Fake::default();
-        let g = build(&mut hg, Kind::Hypoid, &json!({"member": "gear", "bore": 10})).unwrap();
-        let mut hp = Fake::default();
-        let p = build(&mut hp, Kind::Hypoid, &json!({"member": "pinion"})).unwrap();
-        for h in [&hg, &hp] {
-            let sweep = h.0.iter().find(|(c, _)| c == "solid.sweep").map(|(_, a)| a).unwrap();
-            assert!(sweep.get("scale").is_some() && sweep.get("twist").is_some());
-        }
-        assert_eq!((g["hand"].clone(), p["hand"].clone()), (json!("right"), json!("left")));
-        assert!(g["twist_deg"].as_f64().unwrap() > 0.0 && p["twist_deg"].as_f64().unwrap() < 0.0);
-        assert_eq!(g["pinion"], p["pinion"]);
-        assert_eq!(names(&hg).last(), Some(&"solid.extrude"), "bore cut");
-        assert!(p["pinion"]["spiral_angle_deg"].as_f64().unwrap() > p["gear"]["spiral_angle_deg"].as_f64().unwrap());
-
-        let mut h = Fake::default();
-        assert!(build(&mut h, Kind::Hypoid, &json!({"member": "both"})).is_err());
-        assert!(build(&mut h, Kind::Hypoid, &json!({"offset": 50})).is_err());
-        assert!(h.0.is_empty());
-    }
-
-    #[test]
-    fn internal_is_a_ring_sketch_extruded() {
-        let mut h = Fake::default();
-        let out = build(&mut h, Kind::Internal, &json!({"teeth": 60, "pinion_teeth": 50})).unwrap();
-        assert_eq!(names(&h), ["sketch.create", "sketch.line", "sketch.circle.center", "sketch.finish", "solid.extrude"]);
-        assert_eq!(h.0[2].1["diameter"], json!(2.0 * (62.5 + 6.0)));
-        assert_eq!(out["inner_diameter_mm"], json!(116.0));
-        assert_eq!(out["warnings"].as_array().unwrap().len(), 1, "50 in 60 is too close");
-        let mut h = Fake::default();
-        assert!(build(&mut h, Kind::Internal, &json!({"teeth": 6})).is_err());
-        assert!(h.0.is_empty());
-    }
-
-    #[test]
-    fn planetary_builds_sun_planets_and_ring_as_separate_bodies() {
-        let mut h = Fake::default();
-        let out = build(&mut h, Kind::Planetary, &json!({"sun_teeth": 12, "planet_teeth": 18, "planets": 3, "planet_bore": 5})).unwrap();
-        let extrudes: Vec<&Value> = h.0.iter().filter(|(c, _)| c == "solid.extrude").map(|(_, a)| a).collect();
-        assert_eq!(extrudes.len(), 5);
-        assert!(extrudes.iter().all(|e| e["operation"] == json!("new")));
-        assert_eq!(out["ring_teeth"], json!(48));
-        assert_eq!(out["ratio_ring_fixed"], json!(5.0));
-        // Each planet's bore sits at its centre.
-        let bores: Vec<&Value> = h.0.iter().filter(|(c, _)| c == "sketch.circle.center").map(|(_, a)| a).collect();
-        assert_eq!(bores.len(), 4, "three planet bores and the ring's outer circle");
-        assert_eq!(bores[0]["center"], json!([30.0, 0.0]));
-        assert_eq!(out["planet_centres_mm"][0], json!([30.0, 0.0]));
-
-        let mut h = Fake::default();
-        assert!(build(&mut h, Kind::Planetary, &json!({"planets": 7})).is_err());
-        assert!(h.0.is_empty());
-    }
-
-    #[test]
-    fn cycloidal_builds_a_placed_pair() {
-        let mut h = Fake::default();
-        let out = build(&mut h, Kind::Cycloidal, &json!({"teeth": 60, "mate_teeth": 10, "module": 1, "mate_bore": 2})).unwrap();
-        assert_eq!(out["bodies"].as_array().unwrap().len(), 2);
-        assert_eq!(out["centre_distance_mm"], json!(35.0));
-        let mate_bore = h.0.iter().find(|(c, _)| c == "sketch.circle.center").map(|(_, a)| a).unwrap();
-        assert_eq!(mate_bore["center"], json!([35.0, 0.0]));
-        let mut h = Fake::default();
-        let out = build(&mut h, Kind::Cycloidal, &json!({"build": "gear"})).unwrap();
-        assert_eq!(out["bodies"].as_array().unwrap().len(), 1);
-        // Equal gears get distinct body names.
-        let mut h = Fake::default();
-        let out = build(&mut h, Kind::Cycloidal, &json!({"teeth": 20, "mate_teeth": 20})).unwrap();
-        assert_ne!(out["bodies"][0], out["bodies"][1]);
-    }
-
-    #[test]
-    fn cycloidal_drive_builds_disc_with_holes_and_housing() {
-        let mut h = Fake::default();
-        let out = build(&mut h, Kind::CycloidalDrive, &json!({"disc_bore": 10, "output_holes": 6, "output_pin_diameter": 4, "output_circle_diameter": 34})).unwrap();
-        assert_eq!(out["ratio"], json!(11.0));
-        let holes: Vec<&Value> = h.0.iter().filter(|(c, a)| c == "sketch.circle.center" && a["diameter"] == json!(7.0)).map(|(_, a)| a).collect();
-        assert_eq!(holes.len(), 6);
-        assert_eq!(holes[0]["center"], json!([18.5, 0.0]), "on the disc's centre, which is offset by e");
-        let extrudes = h.0.iter().filter(|(c, _)| c == "solid.extrude").count();
-        assert_eq!(extrudes, 2);
-        // Holes that cannot fit are refused before anything is built.
-        let mut h = Fake::default();
-        assert!(build(&mut h, Kind::CycloidalDrive, &json!({"output_holes": 20, "output_circle_diameter": 34})).is_err());
-        assert!(build(&mut h, Kind::CycloidalDrive, &json!({"eccentricity": 10})).is_err());
-        assert!(h.0.is_empty());
-    }
-
-    #[test]
-    fn crowned_spur_is_a_loft_of_thinner_end_sections() {
-        let mut h = Fake::default();
-        let out = build(&mut h, Kind::Spur, &json!({"teeth": 20, "thickness": 12, "crowning": 0.05, "root_fillet": 0.38})).unwrap();
-        let loft = h.0.iter().find(|(c, _)| c == "solid.loft").map(|(_, a)| a).unwrap();
-        assert_eq!(loft["sections"].as_array().unwrap().len(), 7);
-        assert!(h.0.iter().all(|(c, _)| c != "solid.extrude"));
-        // Sections sit at even heights through the face width.
-        let offsets: Vec<f64> = h.0.iter().filter(|(c, _)| c == "sketch.create").map(|(_, a)| a["offset"].as_f64().unwrap_or(0.0)).collect();
-        assert_eq!(offsets, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0]);
-        // The end sections' teeth are thinner than the middle's: compare a tooth flank point.
-        let lines: Vec<&Value> = h.0.iter().filter(|(c, _)| c == "sketch.line").map(|(_, a)| a).collect();
-        let angle = |v: &Value, i: usize| v["points"][i][1].as_f64().unwrap().atan2(v["points"][i][0].as_f64().unwrap());
-        let i = 10;
-        // Tooth 0's first flank lies at negative angles; a thinner tooth brings it closer to 0.
-        assert!(angle(lines[0], i) < 0.0);
-        assert!(angle(lines[0], i) > angle(lines[3], i) + 1e-4, "end tooth is thinner than the middle");
-        assert!((angle(lines[0], i) - angle(lines[6], i)).abs() < 1e-9, "both ends match");
-        assert_eq!(out["crowning_mm"], json!(0.05));
-        assert_eq!(out["root_fillet_mm"], json!(0.76));
-        // Too much crowning is refused, by name, before anything is built.
-        let mut h = Fake::default();
-        assert!(matches!(build(&mut h, Kind::Spur, &json!({"crowning": 1.0})), Err(Failure::Input("crowning", _))));
-        assert!(h.0.is_empty());
-    }
-
-    #[test]
-    fn shift_and_undercut_advice_reach_the_reply() {
-        let mut h = Fake::default();
-        let out = build(&mut h, Kind::Spur, &json!({"teeth": 10})).unwrap();
-        let w = out["warnings"][0].as_str().unwrap();
-        assert!(w.contains("profile shift of 0.415"), "{w}");
-        let mut h = Fake::default();
-        let out = build(&mut h, Kind::Spur, &json!({"teeth": 10, "profile_shift": 0.45})).unwrap();
-        assert!(out["warnings"].as_array().unwrap().is_empty());
-        assert!(out["centre_distance_note"].as_str().unwrap().contains("x2 = -x1"));
-        assert_eq!(out["tip_diameter_mm"], json!(2.0 * (10.0 + 2.0 * 1.45)));
-        // Helical takes the shift in the normal plane.
-        let mut h = Fake::default();
-        assert!(build(&mut h, Kind::Helical, &json!({"profile_shift": 0.3, "tip_relief": 0.04})).is_ok());
-        // A planetary set refuses a shift but takes a fillet.
-        let mut h = Fake::default();
-        assert!(build(&mut h, Kind::Planetary, &json!({"root_fillet": 0.38})).is_ok());
-        let mut h = Fake::default();
-        let out = build(&mut h, Kind::Planetary, &json!({"profile_shift": 0.3, "root_fillet": 0.38})).unwrap();
-        assert_eq!(out["ring_teeth"], json!(48), "shift is ignored for planetary sets");
-        // The rack's pinion moves out with its shift.
-        let mut h = Fake::default();
-        let out = build(&mut h, Kind::Rack, &json!({"pinion_teeth": 10, "profile_shift": 0.5})).unwrap();
-        assert!((out["pinion"]["centre_in_sketch_mm"][1].as_f64().unwrap() - 11.0).abs() < 1e-9);
-    }
-}
-
+mod tests;

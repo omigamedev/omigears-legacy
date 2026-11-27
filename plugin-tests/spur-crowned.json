@@ -1,0 +1,17 @@
+{
+  "entry": "spur",
+  "description": "Crowned and bored: a loft through 7 sections",
+  "params": {
+    "crowning": 0.05,
+    "bore": 8
+  },
+  "expect": {
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 11720.28
+      }
+    },
+    "tolerance": 0.001
+  }
+}

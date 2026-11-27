@@ -1,0 +1,15 @@
+{
+  "entry": "spur",
+  "description": "A design that already has a feature and a body named Spur gear z20 m2 (a 10 mm box)",
+  "params": {},
+  "design": "taken-names.sc",
+  "expect": {
+    "model": {
+      "body_count": 2,
+      "total": {
+        "volume_mm3": 13252.59
+      }
+    },
+    "tolerance": 0.001
+  }
+}

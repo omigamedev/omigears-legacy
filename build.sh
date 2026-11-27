@@ -1,18 +1,62 @@
 #!/usr/bin/env bash
-# Builds gears-0.10.0.zip, ready for SolidCraft's Preferences > Plugins > Install plugin…
-# Needs: rustup target add wasm32-unknown-unknown; cargo install wasm-tools
+# Builds gears-<version>.zip, ready for SolidCraft's Preferences > Plugins > Install plugin…
+# Needs: rustup target add wasm32-unknown-unknown; cargo install wasm-tools; Python 3.
+# With solidcraft-cli on the PATH (or SOLIDCRAFT_CLI set to it), it also checks the package as
+# Install does; `./build.sh --test` then runs plugin-tests/ through the real host too.
+# `./build.sh --no-test` skips the unit tests as well, for GitHub's build: the tests run on the
+# dev machine before a release.
 set -euo pipefail
 cd "$(dirname "$0")"
-cargo test --quiet
+
+MODE="${1:-}"
+case "$MODE" in
+    ""|--test|--no-test) ;;
+    *) echo "usage: ./build.sh [--test | --no-test]" >&2; exit 2 ;;
+esac
+
+# A Python that runs: on Windows `python3` may be the Microsoft Store's placeholder.
+PY=""
+for candidate in python3 python py; do
+    if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c "import sys; sys.exit(sys.version_info < (3, 8))" >/dev/null 2>&1; then
+        PY="$candidate"
+        break
+    fi
+done
+[ -n "$PY" ] || { echo "build.sh needs Python 3.8 or later" >&2; exit 1; }
+
+VERSION=$("$PY" -c "import json; print(json.load(open('package/plugin.json', encoding='utf-8'))['version'])")
+ZIP="gears-$VERSION.zip"
+
+[ "$MODE" = --no-test ] || cargo test --quiet
 cargo build --release --target wasm32-unknown-unknown
 wasm-tools component new target/wasm32-unknown-unknown/release/gears.wasm -o package/gears.wasm
 wasm-tools validate package/gears.wasm
-rm -f gears-0.10.0.zip
-python3 - <<'PY'
-import zipfile
-with zipfile.ZipFile("gears-0.10.0.zip", "w", zipfile.ZIP_DEFLATED) as z:
-    for f in ("plugin.json", "gears.wasm"):
-        z.write(f"package/{f}", f"gears-0.10.0/{f}")
-    z.write("LICENSE", "gears-0.10.0/LICENSE")
+
+# The package as Install unpacks it: the manifest, the component, the licence and the icons.
+STAGE=target/package/gears
+rm -rf target/package
+mkdir -p "$STAGE/icons"
+cp package/plugin.json package/gears.wasm LICENSE "$STAGE/"
+cp icons/*.svg "$STAGE/icons/"
+
+rm -f gears-*.zip
+"$PY" - "$STAGE" "$ZIP" "gears-$VERSION" <<'PY'
+import sys, zipfile
+from pathlib import Path
+stage, zip_path, top = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
+    for f in sorted(p for p in stage.rglob("*") if p.is_file()):
+        z.write(f, f"{top}/{f.relative_to(stage).as_posix()}")
 PY
-echo "built gears-0.10.0.zip"
+echo "built $ZIP"
+
+CLI="${SOLIDCRAFT_CLI:-$(command -v solidcraft-cli || true)}"
+if [ -n "$CLI" ]; then
+    "$CLI" plugin check "$ZIP"
+    if [ "$MODE" = --test ]; then
+        cp -r plugin-tests "$STAGE/tests"
+        "$CLI" plugin test "$STAGE" --require-cases
+    fi
+else
+    echo "solidcraft-cli not found: skipped checking the package in SolidCraft"
+fi

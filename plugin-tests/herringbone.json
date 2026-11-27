@@ -1,0 +1,16 @@
+{
+  "entry": "herringbone",
+  "description": "Defaults with a bore",
+  "params": {
+    "bore": 8
+  },
+  "expect": {
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 26857.768
+      }
+    },
+    "tolerance": 0.001
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "entry": "spur",
+  "description": "10 teeth with profile shift, root fillet, tip relief and a bore",
+  "params": {
+    "teeth": 10,
+    "profile_shift": 0.45,
+    "root_fillet": 0.38,
+    "tip_relief": 0.04,
+    "bore": 6
+  },
+  "expect": {
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 3267.556
+      }
+    },
+    "tolerance": 0.001
+  }
+}

@@ -234,7 +234,9 @@ pub fn involute_flank_radii(c: &Circles, alpha: f64, half_pitch: f64, radii: &[f
 pub fn root_fillet(flank: &[(f64, f64)], root: f64, rho: f64, teeth: f64) -> Result<Flank, (&'static str, String)> {
     let xy = |(r, p): (f64, f64)| [r * p.cos(), r * p.sin()];
     let too_big = || ("root_fillet", "the root fillet does not fit; use a smaller one".to_string());
-    for i in 0..flank.len().saturating_sub(1).min(8) {
+    // From the root up, the first segment that holds the tangent point. The flank's points crowd
+    // towards the root, so with many of them the point can lie well past the first few segments.
+    for i in 0..flank.len().saturating_sub(1) {
         let (a, b) = (xy(flank[i]), xy(flank[i + 1]));
         let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
         let len = dx.hypot(dy);
@@ -501,6 +503,25 @@ impl Worm {
             })
             .collect();
         assemble(self.starts, &flank, rotation)
+    }
+
+    /// One thread's section in a plane through the axis, as (radius, axial position) corners:
+    /// the straight-sided axial tooth, centred on `z`. A coil of it (one turn per lead) is the
+    /// exact thread. It reaches from the tip to a little inside the root, a tenth of the module
+    /// (less where its flanks would close the gap to the next turn), so the coil overlaps the
+    /// core it joins instead of touching it.
+    pub fn axial_section(&self, z: f64) -> Result<Vec<[f64; 2]>, (&'static str, String)> {
+        self.validate()?;
+        let c = self.circles();
+        let tan_a = self.pressure_angle.to_radians().tan();
+        // Half the axial tooth thickness at radius r.
+        let half = |r: f64| (PI * self.module / 2.0 - self.backlash) / 2.0 - (r - c.pitch) * tan_a;
+        let gap = PI * self.module - 2.0 * half(c.root);
+        if half(c.tip) <= 0.0 || gap <= 0.0 {
+            return Err(("pressure_angle", "the thread comes to a point; use a smaller pressure angle".into()));
+        }
+        let inner = c.root - (0.1 * self.module).min(gap / (4.0 * tan_a));
+        Ok(vec![[inner, z - half(inner)], [c.tip, z - half(c.tip)], [c.tip, z + half(c.tip)], [inner, z + half(inner)]])
     }
 
     /// The matching wheel, as the helical gear that meshes with this worm on crossed axes:
@@ -770,8 +791,11 @@ impl Planetary {
     }
 
     pub fn validate(&self) -> Result<(), (&'static str, String)> {
-        self.spur(self.sun_teeth).validate().map_err(|(_, r)| ("sun_teeth", r))?;
-        self.spur(self.planet_teeth).validate().map_err(|(_, r)| ("planet_teeth", r))?;
+        // Only a tooth count belongs to the sun or the planets; a bad module, pressure angle,
+        // backlash or modification keeps its own field.
+        let part = |field: &'static str| move |(f, r): (&'static str, String)| (if f == "teeth" { field } else { f }, r);
+        self.spur(self.sun_teeth).validate().map_err(part("sun_teeth"))?;
+        self.spur(self.planet_teeth).validate().map_err(part("planet_teeth"))?;
         self.ring().validate().map_err(|(f, r)| if f == "teeth" { ("planet_teeth", format!("ring: {r}")) } else { (f, r) })?;
         if !(2..=12).contains(&self.planets) {
             return Err(("planets", "must be 2..=12".into()));
@@ -1321,6 +1345,28 @@ mod tests {
             Worm { backlash: 5.0, ..worm(1) },
         ] {
             assert!(w.section(0.0).is_err(), "{w:?}");
+            assert!(w.axial_section(0.0).is_err(), "{w:?}");
+        }
+    }
+
+    #[test]
+    fn worm_axial_section_is_the_straight_sided_tooth_reaching_into_the_core() {
+        for (starts, alpha) in [(1, 20.0), (2, 14.5), (4, 25.0), (1, 30.0), (6, 30.0)] {
+            let w = Worm { pressure_angle: alpha, ..worm(starts) };
+            let c = w.circles();
+            let s = w.axial_section(5.0).unwrap();
+            assert_eq!(s.len(), 4);
+            let tan_a = alpha.to_radians().tan();
+            // Tip land and flank slope at the pressure angle, centred on z = 5.
+            assert!((s[1][0] - c.tip).abs() < 1e-12 && (s[2][0] - c.tip).abs() < 1e-12);
+            assert!((s[1][1] + s[2][1] - 10.0).abs() < 1e-12 && (s[0][1] + s[3][1] - 10.0).abs() < 1e-12);
+            assert!((((s[1][1] - s[0][1]) / (s[1][0] - s[0][0])) - tan_a).abs() < 1e-12);
+            // Half the axial pitch thick at the pitch radius.
+            let at_pitch = (s[2][1] - s[1][1]) + 2.0 * (c.tip - c.pitch) * tan_a;
+            assert!((at_pitch - PI * 2.0 / 2.0).abs() < 1e-12);
+            // Inside the root, never past a tenth of the module, and never as wide as a turn.
+            assert!(s[0][0] < c.root && s[0][0] >= c.root - 0.2 - 1e-12, "{starts} {alpha}: {}", s[0][0]);
+            assert!(s[3][1] - s[0][1] < PI * 2.0, "{starts} {alpha}: the coil would touch itself");
         }
     }
 
@@ -1594,6 +1640,12 @@ mod tests {
         // 6 planets of 18 teeth around a 12-tooth sun collide (60 divides by 6).
         assert_eq!(planetary(12, 18, 6).layout().unwrap_err().0, "planets");
         assert_eq!(planetary(3, 18, 3).layout().unwrap_err().0, "sun_teeth");
+        assert_eq!(planetary(12, 3, 3).layout().unwrap_err().0, "planet_teeth");
+        // Errors that are not about a tooth count keep their own field.
+        assert_eq!(Planetary { module: 0.0, ..planetary(12, 18, 3) }.layout().unwrap_err().0, "module");
+        assert_eq!(Planetary { flank_points: 1, ..planetary(12, 18, 3) }.layout().unwrap_err().0, "flank_points");
+        let relief = Mods { tip_relief: 5.0, ..Mods::default() };
+        assert_eq!(Planetary { mods: relief, ..planetary(12, 18, 3) }.layout().unwrap_err().0, "tip_relief");
     }
 
     fn cyc(z: u32, mate: u32) -> CycloidalGear {
@@ -1762,8 +1814,10 @@ mod tests {
 
     #[test]
     fn root_fillet_is_a_tangent_arc_of_the_given_radius() {
-        for (z, rho_m) in [(12, 0.38), (20, 0.38), (40, 0.25), (80, 0.38)] {
-            let g = modded(z, Mods { root_fillet: rho_m, ..Mods::default() });
+        // Many flank points crowd the flank's first segments towards the root: the tangent point
+        // then lies well up the list (150 teeth at 40 points was refused as "does not fit").
+        for (z, rho_m, points) in [(12, 0.38, 12), (20, 0.38, 12), (40, 0.25, 12), (80, 0.38, 12), (150, 0.38, 40), (100, 0.38, 25)] {
+            let g = SpurGear { flank_points: points, ..modded(z, Mods { root_fillet: rho_m, ..Mods::default() }) };
             let c = g.circles();
             let pts = g.profile().unwrap();
             simple_ccw(&pts, c.root, c.tip);

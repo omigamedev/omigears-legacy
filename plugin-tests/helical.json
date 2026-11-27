@@ -1,0 +1,20 @@
+{
+  "entry": "helical",
+  "description": "Left hand, 30 degrees, on YZ, with a bore",
+  "params": {
+    "hand": "left",
+    "plane": "YZ",
+    "helix_angle": 30,
+    "bore": 10,
+    "thickness": 20
+  },
+  "expect": {
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 31385.257
+      }
+    },
+    "tolerance": 0.001
+  }
+}

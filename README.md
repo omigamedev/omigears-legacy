@@ -1,4 +1,6 @@
-# Gears: a SolidCraft plugin
+# GearsCraft: a SolidCraft plugin
+
+Based on [Gears](https://github.com/bbonsen/solidcraftGearsPlugin) by bbonsen.
 
 Makes gears in SolidCraft. It adds twelve commands to the Plugins group on the Model tab and to the
 Plugins menu. You fill in a
@@ -11,7 +13,7 @@ commands:
 | `helical` | The profile, swept along a straight line on the gear's axis with a twist |
 | `herringbone` | Two helical halves swept outwards from mid-width with opposite twists, joined |
 | `bevel` | The heel profile, swept towards the cone apex while it shrinks; the bore is cut after |
-| `worm` | The worm's section square to its axis, swept with one turn per lead; long worms in joined sections |
+| `worm` | The thread's axial section coiled round a core cylinder, one turn per lead, cut to length |
 | `worm-wheel` | A helical gear that meshes with a `worm` |
 | `internal` | A ring with teeth on the inside: an outer circle and the toothed inner outline, extruded |
 | `planetary` | A sun, its planets and a ring, each extruded as its own body, all placed in mesh |
@@ -20,39 +22,71 @@ commands:
 | `cycloidal-drive` | A cycloidal reducer's lobed disc and its pin housing, each extruded as its own body |
 | `hypoid` | One member of a hypoid pair: the heel profile swept towards the apex while it shrinks and twists (an approximation, see below) |
 
-The result is ordinary editable sketches, extrudes and sweeps, so you can modify it later. The
-whole run is a single undo step. The plugin needs no file, network or settings access.
+The result is ordinary editable sketches, extrudes, sweeps, lofts and coils, so you can modify it
+later. The timeline names each feature after its gear ("Spur gear z20 m2", with its sketch
+"Spur gear z20 m2 profile"). The whole run is a single undo step. The plugin needs no file,
+network or settings access.
+
+A run also asks SolidCraft to hide the sketches it drew. Extrude hides its own sketch anyway,
+but the sketches of sweeps, lofts and coils stay shown for now: SolidCraft (0.49 to the 0.51
+development line) keeps the bodies, placements, folders and joints a plugin hides when it
+accepts the run, but not its sketches. Hide them in the browser, or leave them for SolidCraft
+to fix.
 
 ![Two meshing profiles](preview.png)
 
 ## Install
 
-**Requires SolidCraft 0.43.0 or later.** In SolidCraft 0.42.0, running an entry (even `spur`
-with its default inputs) crashes the app without an error message; the same package works in
-0.43.0. The plugin interface (`craft:plugin@0.1.0`) is the same in both versions, so 0.42.0 also
-installs the plugin and shows its forms; it only fails on Run.
+**Requires SolidCraft 0.49.1 or later; 0.50.0 or later shows the forms best.** Older releases
+refuse the manifest: it names the repository its updates come from (`updates`, new in 0.49.1)
+and marks the slowest entries as long jobs (`"job": true`, new in 0.48). What each release adds:
 
-Download `gears-0.10.0.zip` from the
-[latest release](https://github.com/bbonsen/solidcraftGearsPlugin/releases/latest). In SolidCraft
-(desktop), open **Preferences > Plugins > Install plugin…** and pick it. It asks for no permissions. You can also install it from a script:
+| SolidCraft | What the plugin uses |
+|---|---|
+| 0.44 | Its own icon on every command, and pictures in the hand dropdowns |
+| 0.46 | Fields that only matter for another field's value are hidden until they do |
+| 0.48 | Long jobs (required) |
+| 0.49.1 | Update checks (required), and the fields in a sensible order instead of alphabetically |
+| 0.50 | Folding "Tooth modifications" and "Options" sections |
+
+GearsCraft's version follows the SolidCraft release it targets: 0.50.0 is built and tested
+for SolidCraft 0.50.0, and runs on 0.49.1 and later.
+
+Download `gears-0.50.0.zip` from the
+[latest release](https://github.com/omigamedev/gearscraft/releases/latest). In SolidCraft
+(desktop), open **Preferences > Plugins > Install plugin…** and pick it. It asks for no
+permissions, and its fuel and memory requests fit SolidCraft's default limits. You can also
+install it from a script:
 
 ```json
-[{"command":"plugin.install","params":{"path":"gears-0.10.0.zip"}}]
+[{"command":"plugin.install","params":{"path":"gears-0.50.0.zip"}}]
 ```
 
-To upgrade an earlier version by script, add `"replace": true`. In Preferences, remove the old version first if installing over it is refused.
+GearsCraft keeps Gears' plugin id, `gears`, so its commands keep their names (`gears.spur` and
+so on) and it installs over Gears: the review says "This replaces the installed Gears 0.10.0."
+and Install replaces it. A newer GearsCraft replaces an older one the same way. By script, add
+`"replace": true`.
+
+**Updates.** Once GearsCraft is installed, SolidCraft looks for newer versions itself: at each
+start, and once a day while it stays open, it asks GitHub for the latest release of
+[omigamedev/gearscraft](https://github.com/omigamedev/gearscraft). A newer one shows **Update to
+…** on the plugin's card in **Preferences > Plugins**; it is downloaded, checked against the
+checksum GitHub lists for it, and installed after the same review as Install, with no restart.
+Pre-releases are never offered, and SolidCraft's **Check at start and once a day** setting turns
+the checks off. Gears 0.10.0 has no such check, so install GearsCraft by hand once.
 
 ## Command names
 
 Each entry declares two names in its manifest `slots`:
 
 - a `menu` slot whose name is the command's title: in the Plugins menu, on its dialog and in the
-  ribbon button's hover text ("Gears: Spur gear");
+  ribbon button's hover text ("GearsCraft: Spur gear");
 - a `ribbon` slot whose name is the short label under its ribbon button ("Spur").
 
-That is how SolidCraft 0.43.0 reads slot names. (Its `docs/plugins.md` still describes a
-`ribbon` slot name as the ribbon tab to place the button on; the code puts every plugin button
-in the Model tab's Plugins group and uses the name as the label.)
+That is how SolidCraft reads slot names, from 0.43 to the current 0.51 development line. (Its
+`docs/plugins.md` says a `ribbon` slot named other than a Design tab adds a Plugins ribbon tab;
+the code, `crates/ui-egui/src/plugin_slots.rs`, adds no such placement and uses the name as the
+label of the button in the Model tab's Plugins group.)
 
 | Entry | Title | Ribbon label |
 |---|---|---|
@@ -69,8 +103,11 @@ in the Model tab's Plugins group and uses the name as the label.)
 | `cycloidal` | Cycloidal gear | Cycloidal |
 | `cycloidal-drive` | Cycloidal drive | Cyclo drive |
 
-SolidCraft does not take plugin icons yet: every button shows its generic plugin icon.
-`icons/` holds an icon for each command, ready for when it does:
+## Icons
+
+Every command has its own icon, on its ribbon button, in the Plugins menu and in its dialog's
+header (SolidCraft 0.44 and later, through `x-solidcraft-icon` in each entry's input schema; the
+package ships them in `icons/`):
 
 ![The twelve command icons at 96 px and at 24 px in light and dark themes](icons/contact-sheet.png)
 
@@ -79,9 +116,42 @@ the real tooth outlines for spur, internal, planetary, rack and pinion, worm whe
 cycloidal entries, and side views from the same formulas for helical, herringbone, bevel,
 hypoid and worm (tooth lines turning at the helix angle, running to the cone apex, following the
 thread). Teeth are few so they stay legible at toolbar size, and mating parts are drawn slightly
-apart. They follow SolidCraft's icon conventions where a plugin can: `viewBox="0 0 64 64"` with
-no fixed size, artwork centred inside 5…59, 2.55-unit lines with round caps and joins, and only
-`currentColor`, so SolidCraft can tint them for its light and dark themes.
+apart. They are in SolidCraft's icon SVG subset, which the app checks before drawing one:
+`viewBox="0 0 64 64"` with no fixed size, absolute path commands only, artwork centred inside
+5…59, 2.55-unit lines, and only `currentColor`, so they follow the light and dark themes.
+`solidcraft-cli plugin check` reports any icon the app would refuse.
+
+The **Hand** dropdowns (helical, herringbone, worm, worm wheel, hypoid) also show a picture of
+each choice, `icons/hand-right.svg` and `icons/hand-left.svg`: a helix whose visible side rises to
+the right, as an ordinary screw's does, or to the left.
+
+## Forms, repeated runs and long runs
+
+- **Fields in order.** Each form lists its fields as this README does: the gear first, then
+  **Tooth modifications** where it has them (the rack's **Pinion**, the drive's **Output
+  holes**), then **Options** (backlash, plane, points per flank). SolidCraft 0.49.1 and later
+  keep that order (`x-solidcraft-field-order`); earlier ones sort fields by their keys. From
+  0.50 the headings fold.
+- **Fields that depend on others.** Relief length shows once tip relief is set, the rack's
+  pinion fields while it has a pinion, the cycloidal mate's bore while the mate is built, and
+  the cycloidal drive's output pin and circle while it has output holes (SolidCraft 0.46 and
+  later). A hidden field is left out of the run.
+- **Run it again.** Every name a run gives (sketches, features, bodies) gets a suffix when the
+  design already has it: a second identical spur is "Spur gear z20 m2 (2)", all of a second
+  planetary set's parts "… (2)". Joins and cuts work on the body their own run made, whatever
+  name SolidCraft gave it. (Gears 0.10.0 failed on a second run with "another feature is called …",
+  which also stopped the mate of a miter bevel pair and of a herringbone gear.)
+- **Long jobs.** `herringbone`, `worm` and `hypoid` run as long jobs: up to ten minutes, a
+  progress row with a cancel button, and no live preview in their forms. The others preview as
+  you type and must finish within 30 s. In SolidCraft 0.48 to 0.50 that time includes the
+  modelling kernel's own work, which grows with the number of segments in a profile (a 5000
+  segment ring takes about 20 s to extrude); from 0.51 only the plugin's own code counts. If a
+  very large gear runs out of time, lower **Points per flank**.
+- **Rings have a size limit.** SolidCraft's extrude (0.49 to 0.51 at least) fails with "SMLib's
+  result is not a closed solid" on a profile of more than about 5000 segments around a hole: a
+  bore, or a ring gear's outer circle. A plain 6000-segment outline still extrudes. Rather than
+  wait for that failure, a run whose outline around a hole is over 5000 segments is refused
+  with the most points per flank (or per lobe) that fit, for example 6 for a 300-tooth ring.
 
 ## Inputs (entry `spur`)
 
@@ -108,7 +178,7 @@ and pressure angle mesh when their centres are **(z1 + z2) × module / 2** apart
 | `profile_shift` | 0 | Profile shift coefficient x, −0.6 to 1.2 | `spur`, `helical`, `herringbone`, `rack` (pinion) |
 | `root_fillet` | 0 | Root fillet radius as a multiple of the module, 0–0.6; 0.38 is the standard rack's | those, and `planetary` (sun and planets) |
 | `tip_relief` | 0 | Material removed from each flank at the tip, mm, up to 0.2 × module | same as `root_fillet` |
-| `relief_length` | 0.5 | Where the relief starts, as a fraction of the addendum down from the tip. Not on the forms; scripts can set it | same as `root_fillet` |
+| `relief_length` | 0.5 | Where the relief starts, as a fraction of the addendum down from the tip. On the forms once tip relief is set | same as `root_fillet` |
 | `crowning` | 0 | Material removed from each flank at both faces, mm, up to 0.1 × module | `spur` |
 
 - **Profile shift** moves the tooth outward by x × module. Tip and root move out by that much,
@@ -191,20 +261,25 @@ is `apex_distance_mm` (returned) along each gear's axis from its heel plane.
 | `module` | 2 | Axial module: the thread's axial pitch is π × module |
 | `starts` | 1 | Thread starts, 1–6. Gear ratio = wheel teeth / starts |
 | `diameter_factor` | 10 | q, 5–30: worm pitch diameter = q × module |
-| `pressure_angle` | 20 | Axial pressure angle |
+| `pressure_angle` | 20 | Axial pressure angle, 10–30 degrees |
 | `hand` | right | `right` or `left` |
 | `length` | 6 axial pitches | Worm length in mm (`worm` only; at most 40 turns of the thread) |
 | `teeth` | 30 | Wheel teeth (`worm-wheel` only) |
 | `thickness` | 10 | Wheel face width in mm (`worm-wheel` only) |
 
-`bore`, `backlash`, `plane` and `flank_points` work as for `spur`.
+`bore`, `backlash` and `plane` work as for `spur`, and `flank_points` for the wheel.
 
 The worm has a straight-sided axial profile (type ZA, Archimedean), with addendum 1 × module and
-dedendum 1.25 × module. Cut square to its axis, such a worm is a gear outline with one tooth per
-start. The plugin draws that section and sweeps it with a twist of one turn per lead, which is
-the exact thread. A SolidCraft sweep twists at most four turns, so a longer worm is built from
-sections of up to 3.5 turns. Each section starts where the last one ended, turned to match, and
-joins the body.
+dedendum 1.25 × module. Swept along a helix, one turn per lead, that axial section is the exact
+thread. The plugin extrudes a core cylinder at the root diameter, draws each start's axial
+section in a plane through the axis (a trapezoid reaching a little into the core, so the two
+overlap rather than touch), coils it round the core with SolidCraft's Coil and joins it, then
+cuts the worm to length so the thread runs out square at both ends. Each start is its own coil,
+one axial pitch on from the last.
+
+Up to Gears 0.10.0 the worm was its section square to the axis swept with a twist of a full turn per
+lead. That is the same solid, but SolidCraft took minutes over it: with the default inputs it
+ran out of time and the worm was never built. The coil takes seconds.
 
 The wheel is a helical gear with the same transverse module and pressure angle as the worm's
 axial ones, and a helix angle equal to the worm's lead angle, with the same hand. Its axis
@@ -382,7 +457,7 @@ Spur, helical and herringbone gears have standard full-depth teeth:
 
 - addendum = 1 × module
 - dedendum = 1.25 × module
-- no profile shift
+- no profile shift, unless you give one (see Tooth modifications)
 
 Each flank is an involute of the base circle, approximated by a polyline. When the root
 circle lies inside the base circle, the flank continues to the root as a straight radial
@@ -395,45 +470,88 @@ would differ near the root.
 ```bash
 rustup target add wasm32-unknown-unknown
 cargo install wasm-tools
-./build.sh          # tests, builds the component, writes gears-0.10.0.zip
+./build.sh           # tests, builds the component, writes gears-0.50.0.zip
+./build.sh --test    # and runs plugin-tests/ through SolidCraft itself
+./build.sh --no-test # only builds the zip, without the unit tests (GitHub's build)
 ```
 
+`build.sh` reads the version from `package/plugin.json` and packs the manifest, the component,
+the licence and `icons/*.svg`. It needs Python 3 (`python3`, `python` or `py`; on Windows the
+Microsoft Store's `python3` placeholder is skipped). When it finds `solidcraft-cli` (on the
+`PATH`, or named by `SOLIDCRAFT_CLI`; Windows installs it in `C:\Program Files\SolidCraft`), it
+checks the package as Install does, icons included.
+
+`plugin-tests/` holds cases for `solidcraft-cli plugin test`, which installs the package in a
+scratch folder and runs each entry in SolidCraft's own modelling kernel. Each case gives the
+bodies and the volume to expect, worked out from the profiles the entry draws (shoelace areas,
+the frustum rule for a scaled sweep, Simpson's rule for the crowned loft, the coil's first
+moment for a worm), not read back from SolidCraft, to 0.1 %. `spur-again` runs in a design that
+already has a feature and a body named "Spur gear z20 m2". With `--test`, a case that fails, or
+an entry no case covers, fails the build.
+
 `host-check/` runs the packaged component inside SolidCraft's real runtime crate
-(`craft-plugin-wasm`), using a host that records each command call. It expects a SolidCraft
-checkout next to this repository:
+(`craft-plugin-wasm`), using a host that records each command call, and tries the largest
+inputs the forms allow against the fuel, memory and message-size limits. It expects a
+SolidCraft checkout next to this repository:
 
 ```bash
 git clone --depth 1 https://github.com/tangency-labs/solidcraft ../solidcraft
 cd host-check && cargo run --release
 ```
 
-`wit/plugin.wit` is copied unchanged from SolidCraft (`crates/craft-plugin/wit/plugin.wit`,
-MIT OR Apache-2.0).
+`wit/plugin.wit` is copied unchanged from SolidCraft (`crates/craft-plugin/wit-0.1/plugin.wit`,
+MIT OR Apache-2.0): `craft:plugin@0.1.0`, which SolidCraft keeps frozen and still runs. The
+current interface is `craft:plugin@0.2.0`; the plugin uses nothing that needs it.
 
-## How SolidCraft plugins work (craft:plugin@0.1.0, experimental)
+## Releasing
+
+GitHub Actions (`.github/workflows/build.yml`) builds the zip with `./build.sh --no-test` on every
+push to `main` and every pull request, and keeps it with the run (under Artifacts). It runs no
+tests: they run on the dev machine before a release.
+
+To release a version:
+
+1. Set the version in `package/plugin.json` (and `Cargo.toml`): it follows the SolidCraft release
+   GearsCraft targets. Write `release-notes/<version>.md`.
+2. Run `./build.sh --test`, commit, then tag and push both:
+   `git tag v0.50.0 && git push origin main v0.50.0`.
+
+The tag must be `v` and the version in `plugin.json`, or the build fails. The workflow then
+publishes the GitHub release "GearsCraft <version>" with `gears-<version>.zip` and those notes
+(GitHub's generated notes if the file is missing), and SolidCraft offers it to installed copies
+at their next start or within a day. A version with a suffix, such as `0.51.0-rc.1`, becomes a
+pre-release, which the latest-release link and SolidCraft's update check skip.
+
+## How SolidCraft plugins work (experimental)
 
 - A plugin is a WebAssembly **component** (not a plain core module) plus `plugin.json`.
-- It runs sandboxed: no WASI, no network, and fuel, memory and deadline limits.
+- It runs sandboxed: no WASI, no network, and fuel, memory, host-call and time limits. A
+  command entry gets at most 30 s and 256 host calls; an entry marked `"job": true` gets ten
+  minutes and runs without a live preview.
 - It can only call the SolidCraft commands listed in the manifest's `runtime.commands`.
-  These are the same commands MCP clients use. It gets JSON results back.
+  These are the same commands MCP clients use. It gets JSON results back. If any command
+  fails, the run stops: the plugin cannot catch the failure and try again, so this one reads
+  the design's names first (`document.inspect`) and picks names nothing has yet.
 - `runtime.entries` declares each entry's input schema. SolidCraft draws the form from that
-  schema and calls the component's `execute(entry, params)` export.
+  schema (icons, pictures, order, sections and conditions are `x-solidcraft-*` annotations) and
+  calls the component's `execute(entry, params)` export. A form previews its entry on a scratch
+  copy of the design as you type.
 - A successful call is committed as one undo step. Any error rolls back the whole call.
-- Plugins can't keep data between runs yet. The `storage` capability will add that.
-  There are no custom panels and no parametric re-run: changing the gear means running
-  the plugin again.
+- There is no parametric re-run: changing the gear means running the plugin again. Newer
+  capabilities (`storage@0.1` to keep data in the design, `forms@0.1` to reopen a filled-in
+  form, `ui@0.1` for panels) could make that possible.
 
 ## Status
 
-`spur` has been run in SolidCraft 0.43.0. Every entry has been run in SolidCraft's plugin
-runtime with a host that records each command call, but the others have not yet been tried in
-the SolidCraft app itself. A crowned spur's loft through 7 sections of
-hundreds of segments each is also untested in the app. Sweeping a profile with hundreds of segments,
-with a twist or a scale, is the heaviest step. If it is slow or fails, lower `flank_points`.
-The joins between worm sections and between herringbone halves meet face to face, which is the
-case most likely to trouble a CAD kernel; if one fails, send the error.
+Every entry has been run through SolidCraft 0.49.1 and 0.50.0 (the releases) and the 0.51
+development line with `solidcraft-cli plugin test`, the cases in `plugin-tests/`: all build, with
+the bodies and volumes expected. On 0.49.1 and 0.50.0, with default inputs, the slowest are
+herringbone (about 15 s, a job) and the hypoid gear (about 10 s, a job); the worm takes about 5 s. The face-to-face join of the
+herringbone halves is the kernel's heaviest step. Sweeping or extruding a profile of thousands of
+segments is slow; if a large gear runs out of time, lower **Points per flank**.
 
 ## License
 
-[MIT](LICENSE). `wit/plugin.wit` is SolidCraft's plugin interface, copied unchanged and
-licensed by its authors under MIT OR Apache-2.0.
+[MIT](LICENSE): copyright 2026 bbonsen, who wrote Gears (up to 0.10.0), and omigamedev.
+`wit/plugin.wit` is SolidCraft's plugin interface, copied unchanged and licensed by its authors
+under MIT OR Apache-2.0.

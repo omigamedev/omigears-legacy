@@ -1,0 +1,14 @@
+{
+  "entry": "rack",
+  "description": "Defaults: 20 teeth and a 16-tooth pinion",
+  "params": {},
+  "expect": {
+    "model": {
+      "body_count": 2,
+      "total": {
+        "volume_mm3": 17052.025
+      }
+    },
+    "tolerance": 0.001
+  }
+}

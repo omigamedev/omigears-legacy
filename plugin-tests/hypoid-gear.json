@@ -1,0 +1,17 @@
+{
+  "entry": "hypoid",
+  "description": "The ring gear, with a bore",
+  "params": {
+    "member": "gear",
+    "bore": 12
+  },
+  "expect": {
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 9969.171
+      }
+    },
+    "tolerance": 0.001
+  }
+}

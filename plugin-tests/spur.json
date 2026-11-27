@@ -1,0 +1,14 @@
+{
+  "entry": "spur",
+  "description": "Defaults: 20 teeth, module 2",
+  "params": {},
+  "expect": {
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 12252.59
+      }
+    },
+    "tolerance": 0.001
+  }
+}

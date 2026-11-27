@@ -1,0 +1,16 @@
+{
+  "entry": "hypoid",
+  "description": "The pinion",
+  "params": {
+    "member": "pinion"
+  },
+  "expect": {
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 4282.375
+      }
+    },
+    "tolerance": 0.001
+  }
+}

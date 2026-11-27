@@ -196,6 +196,11 @@ fn icons() -> Vec<(&'static str, Vec<Part>)> {
     let ((a, _), (b, c)) = cg.pair().expect("cycloidal");
     out.push(("cycloidal", vec![Part::Fill(vec![a, circle([0.0, 0.0], 1.6)]), Part::Fill(vec![inset(&b, c, 0.84), circle(c, 0.9)])]));
 
+    // Pictures for the `hand` choice: a cylinder seen from the side, its front helix lines rising
+    // to the right (right hand, as a common screw) or to the left (left hand).
+    out.push(("hand-right", side_view(8, 1.8, |t| 1.7 * t, |_| 0.8)));
+    out.push(("hand-left", side_view(8, 1.8, |t| -1.7 * t, |_| 0.8)));
+
     // Cycloidal drive: the pin housing filled, the lobed disc outlined on its eccentric.
     let d = CycloidalDrive { pins: 8, pin_circle: 9.0, pin_radius: 1.3, eccentricity: 0.7, lobe_points: 30 };
     let disc = moved(&d.disc().expect("disc"), [d.eccentricity, 0.0], 0.0);
