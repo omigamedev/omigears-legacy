@@ -471,9 +471,8 @@ would differ near the root.
 ```bash
 rustup target add wasm32-unknown-unknown
 cargo install wasm-tools
-./build.sh           # tests, builds the component, writes omigears-0.50.1.zip
-./build.sh --test    # and runs plugin-tests/ through SolidCraft itself
-./build.sh --no-test # only builds the zip, without the unit tests (GitHub's build)
+./build.sh          # tests, builds the component, writes omigears-0.50.1.zip
+./build.sh --test   # and runs plugin-tests/ through SolidCraft itself
 ```
 
 `build.sh` reads the id and version from `package/plugin.json` and packs the manifest, the
@@ -507,34 +506,25 @@ current interface is `craft:plugin@0.2.0`; the plugin uses nothing that needs it
 
 ## Releasing
 
-GitHub Actions (`.github/workflows/build.yml`) builds the zip with `./build.sh --no-test` on every
-push to `main` and every pull request, and keeps it with the run (under Artifacts). It runs no
-tests: they run on the dev machine before a release.
-
-To release a version:
+A release is built and tested on the dev machine and published with the GitHub CLI (`gh`):
 
 1. Set the version in `package/plugin.json`, in `solidcraft-workshop.json` (its `version` and the
    package's file name) and in `Cargo.toml`: it follows the SolidCraft release OmiGears targets.
    Write `release-notes/<version>.md`.
-2. Run `./build.sh --test`, commit, then tag and push both:
+2. Run `./build.sh --test`, commit, then tag (`v` and the version) and push both:
    `git tag v0.50.1 && git push origin main v0.50.1`.
+3. Publish the release with the zip and the notes:
+   `gh release create v0.50.1 omigears-0.50.1.zip --title "OmiGears 0.50.1" --notes-file release-notes/0.50.1.md`.
 
-The tag must be `v` and the version in `plugin.json`, and `solidcraft-workshop.json` must name the
-same version and zip, or the build fails. The workflow then publishes the GitHub release
-"OmiGears <version>" with `omigears-<version>.zip` and those notes (GitHub's generated notes if the
-file is missing), and SolidCraft offers it to installed copies at their next start or within a
-day. A version with a suffix, such as `0.51.0-rc.1`, becomes a pre-release, which the
-latest-release link and SolidCraft's update check skip.
+SolidCraft offers the release to installed copies at their next start or within a day. A
+pre-release (`--prerelease`, for a version such as `0.51.0-rc.1`) is skipped by the
+latest-release link and by SolidCraft's update check.
 
 **Workshop.** `solidcraft-workshop.json` describes OmiGears for the
 [SolidCraft Workshop](https://workshop.solidcraft.io/): its summary, tags, the release's zip and
 its pictures (the first is the cover). After each release, check `omigamedev/omigears` under
 **List from GitHub** on the Workshop's publish page: the first time lists OmiGears, later times
 add the new version.
-
-When GitHub Actions can't run, publish from the dev machine with the GitHub CLI, after
-`./build.sh --test` and pushing the tag: `gh release create v<version> omigears-<version>.zip
---title "OmiGears <version>" --notes-file release-notes/<version>.md`.
 
 ## How SolidCraft plugins work (experimental)
 

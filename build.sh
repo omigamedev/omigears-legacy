@@ -3,15 +3,13 @@
 # Needs: rustup target add wasm32-unknown-unknown; cargo install wasm-tools; Python 3.
 # With solidcraft-cli on the PATH (or SOLIDCRAFT_CLI set to it), it also checks the package as
 # Install does; `./build.sh --test` then runs plugin-tests/ through the real host too.
-# `./build.sh --no-test` skips the unit tests as well, for GitHub's build: the tests run on the
-# dev machine before a release.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 MODE="${1:-}"
 case "$MODE" in
-    ""|--test|--no-test) ;;
-    *) echo "usage: ./build.sh [--test | --no-test]" >&2; exit 2 ;;
+    ""|--test) ;;
+    *) echo "usage: ./build.sh [--test]" >&2; exit 2 ;;
 esac
 
 # A Python that runs: on Windows `python3` may be the Microsoft Store's placeholder.
@@ -29,7 +27,7 @@ ID=$("$PY" -c "import json; print(json.load(open('package/plugin.json', encoding
 VERSION=$("$PY" -c "import json; print(json.load(open('package/plugin.json', encoding='utf-8'))['version'])")
 ZIP="$ID-$VERSION.zip"
 
-[ "$MODE" = --no-test ] || cargo test --quiet
+cargo test --quiet
 cargo build --release --target wasm32-unknown-unknown
 wasm-tools component new "target/wasm32-unknown-unknown/release/$ID.wasm" -o "package/$ID.wasm"
 wasm-tools validate "package/$ID.wasm"
