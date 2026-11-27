@@ -1,12 +1,12 @@
 {
-  "id": "gears",
-  "name": "GearsCraft",
-  "version": "0.50.0",
+  "id": "omigears",
+  "name": "OmiGears",
+  "version": "0.50.1",
   "description": "Involute, bevel, hypoid, worm, rack, internal, planetary and cycloidal gears with profile shift, root fillets, tip relief and crowning.",
   "capabilities": ["commands@0.1"],
-  "updates": {"github": "omigamedev/gearscraft"},
+  "updates": {"github": "omigamedev/omigears"},
   "runtime": {
-    "module": "gears.wasm",
+    "module": "omigears.wasm",
     "commands": ["browser.visibility", "document.inspect", "sketch.circle.center", "sketch.create", "sketch.finish", "sketch.line", "solid.coil", "solid.extrude", "solid.loft", "solid.sweep"],
     "limits": {"fuel": 2000000000, "memory_mib": 64, "deadline_ms": 30000},
     "entries": [

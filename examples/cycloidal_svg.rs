@@ -1,6 +1,6 @@
 //! Writes an SVG of a cycloidal-tooth pair (60:10, in mesh) and a 12-pin cycloidal drive:
 //! `cargo run --example cycloidal_svg > cycloidal.svg`
-use gears::gear::{CycloidalDrive, CycloidalGear};
+use omigears::gear::{CycloidalDrive, CycloidalGear};
 
 fn path(pts: &[[f64; 2]], dx: f64, dy: f64) -> String {
     let mut d = String::new();

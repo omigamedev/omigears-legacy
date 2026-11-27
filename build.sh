@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds gears-<version>.zip, ready for SolidCraft's Preferences > Plugins > Install plugin…
+# Builds <id>-<version>.zip (omigears-<version>.zip), ready for SolidCraft's Preferences > Plugins > Install plugin…
 # Needs: rustup target add wasm32-unknown-unknown; cargo install wasm-tools; Python 3.
 # With solidcraft-cli on the PATH (or SOLIDCRAFT_CLI set to it), it also checks the package as
 # Install does; `./build.sh --test` then runs plugin-tests/ through the real host too.
@@ -24,23 +24,26 @@ for candidate in python3 python py; do
 done
 [ -n "$PY" ] || { echo "build.sh needs Python 3.8 or later" >&2; exit 1; }
 
+# The plugin's id names the crate, its component and the zip.
+ID=$("$PY" -c "import json; print(json.load(open('package/plugin.json', encoding='utf-8'))['id'])")
 VERSION=$("$PY" -c "import json; print(json.load(open('package/plugin.json', encoding='utf-8'))['version'])")
-ZIP="gears-$VERSION.zip"
+ZIP="$ID-$VERSION.zip"
 
 [ "$MODE" = --no-test ] || cargo test --quiet
 cargo build --release --target wasm32-unknown-unknown
-wasm-tools component new target/wasm32-unknown-unknown/release/gears.wasm -o package/gears.wasm
-wasm-tools validate package/gears.wasm
+wasm-tools component new "target/wasm32-unknown-unknown/release/$ID.wasm" -o "package/$ID.wasm"
+wasm-tools validate "package/$ID.wasm"
 
-# The package as Install unpacks it: the manifest, the component, the licence and the icons.
-STAGE=target/package/gears
+# The package as Install unpacks it: the manifest, the component, the licences and the icons.
+STAGE="target/package/$ID"
 rm -rf target/package
 mkdir -p "$STAGE/icons"
-cp package/plugin.json package/gears.wasm LICENSE "$STAGE/"
+cp package/plugin.json "package/$ID.wasm" LICENSE "$STAGE/"
+"$PY" tools/third_party_licenses.py > "$STAGE/THIRD-PARTY-LICENSES.txt"
 cp icons/*.svg "$STAGE/icons/"
 
-rm -f gears-*.zip
-"$PY" - "$STAGE" "$ZIP" "gears-$VERSION" <<'PY'
+rm -f "$ID"-*.zip
+"$PY" - "$STAGE" "$ZIP" "$ID-$VERSION" <<'PY'
 import sys, zipfile
 from pathlib import Path
 stage, zip_path, top = Path(sys.argv[1]), sys.argv[2], sys.argv[3]

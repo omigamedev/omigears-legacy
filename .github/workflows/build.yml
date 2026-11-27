@@ -1,6 +1,6 @@
-# Builds GearsCraft's zip on every push to main and every pull request, and keeps it with the run.
+# Builds OmiGears' zip on every push to main and every pull request, and keeps it with the run.
 # Pushing a tag vX.Y.Z, where X.Y.Z is the version in package/plugin.json, also publishes the
-# GitHub release "GearsCraft X.Y.Z" with gears-X.Y.Z.zip and release-notes/X.Y.Z.md.
+# GitHub release "OmiGears X.Y.Z" with omigears-X.Y.Z.zip and release-notes/X.Y.Z.md.
 # No tests run here: `./build.sh --test` runs them on the dev machine before a release.
 name: Build and release
 
@@ -69,8 +69,8 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: gearscraft
-          path: gears-*.zip
+          name: omigears
+          path: omigears-*.zip
           if-no-files-found: error
 
   release:
@@ -86,7 +86,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: gearscraft
+          name: omigears
 
       - name: Publish the release
         env:
@@ -94,8 +94,8 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           notes="release-notes/$version.md"
-          args=(--repo "$GITHUB_REPOSITORY" --verify-tag --title "GearsCraft $version")
+          args=(--repo "$GITHUB_REPOSITORY" --verify-tag --title "OmiGears $version")
           if [ -f "$notes" ]; then args+=(--notes-file "$notes"); else args+=(--generate-notes); fi
           # A version with a suffix (0.51.0-rc.1) is a pre-release, which SolidCraft never offers.
           case "$version" in *-*) args+=(--prerelease) ;; esac
-          gh release create "$GITHUB_REF_NAME" "gears-$version.zip" "${args[@]}"
+          gh release create "$GITHUB_REF_NAME" "omigears-$version.zip" "${args[@]}"

@@ -1,11 +1,11 @@
 [package]
-name = "gears"
-version = "0.50.0"
+name = "omigears"
+version = "0.50.1"
 edition = "2021"
 authors = ["bbonsen", "omigamedev"]
 license = "MIT"
-repository = "https://github.com/omigamedev/gearscraft"
-description = "GearsCraft, a gear generator plugin for SolidCraft: involute, bevel, hypoid, worm, rack, internal, planetary and cycloidal gears (craft:plugin@0.1.0)"
+repository = "https://github.com/omigamedev/omigears"
+description = "OmiGears, a gear generator plugin for SolidCraft: involute, bevel, hypoid, worm, rack, internal, planetary and cycloidal gears (craft:plugin@0.1.0)"
 
 # Standalone: not part of the SolidCraft workspace.
 [workspace]

@@ -1,4 +1,4 @@
-//! Runs the packaged gears plugin inside SolidCraft's real Wasm runtime with a
+//! Runs the packaged OmiGears plugin inside SolidCraft's real Wasm runtime with a
 //! recording host, so manifest parsing, sandbox limits and host calls are exercised.
 use craft_plugin::{CommandSchema, Effect, FileGrant, PluginHost, Result};
 use serde_json::{json, Value};
@@ -31,9 +31,9 @@ impl PluginHost for Recorder {
 fn main() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../package");
     let manifest_bytes = std::fs::read(dir.join("plugin.json")).expect("manifest");
-    let manifest = craft_plugin::parse_manifest(&manifest_bytes, "gears").expect("manifest parses");
+    let manifest = craft_plugin::parse_manifest(&manifest_bytes, "omigears").expect("manifest parses");
     let commands: Vec<String> = manifest.runtime.as_ref().expect("runtime").commands.iter().cloned().collect();
-    let wasm = std::fs::read(dir.join("gears.wasm")).expect("component");
+    let wasm = std::fs::read(dir.join("omigears.wasm")).expect("component");
     let cases = [
         ("spur", "defaults", json!({})),
         ("spur", "bad: 3 teeth", json!({"teeth": 3})),

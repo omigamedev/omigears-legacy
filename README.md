@@ -1,4 +1,4 @@
-# GearsCraft: a SolidCraft plugin
+# OmiGears: a SolidCraft plugin
 
 Based on [Gears](https://github.com/bbonsen/solidcraftGearsPlugin) by bbonsen.
 
@@ -49,38 +49,39 @@ and marks the slowest entries as long jobs (`"job": true`, new in 0.48). What ea
 | 0.49.1 | Update checks (required), and the fields in a sensible order instead of alphabetically |
 | 0.50 | Folding "Tooth modifications" and "Options" sections |
 
-GearsCraft's version follows the SolidCraft release it targets: 0.50.0 is built and tested
-for SolidCraft 0.50.0, and runs on 0.49.1 and later.
+OmiGears' version follows the SolidCraft release it targets: 0.50.1 is built and tested for
+SolidCraft 0.50.0, and runs on 0.49.1 and later.
 
-Download `gears-0.50.0.zip` from the
-[latest release](https://github.com/omigamedev/gearscraft/releases/latest). In SolidCraft
+Download `omigears-0.50.1.zip` from the
+[latest release](https://github.com/omigamedev/omigears/releases/latest). In SolidCraft
 (desktop), open **Preferences > Plugins > Install plugin…** and pick it. It asks for no
 permissions, and its fuel and memory requests fit SolidCraft's default limits. You can also
 install it from a script:
 
 ```json
-[{"command":"plugin.install","params":{"path":"gears-0.50.0.zip"}}]
+[{"command":"plugin.install","params":{"path":"omigears-0.50.1.zip"}}]
 ```
 
-GearsCraft keeps Gears' plugin id, `gears`, so its commands keep their names (`gears.spur` and
-so on) and it installs over Gears: the review says "This replaces the installed Gears 0.10.0."
-and Install replaces it. A newer GearsCraft replaces an older one the same way. By script, add
-`"replace": true`.
+OmiGears' plugin id is `omigears`, so its commands are `omigears.spur` and so on. It installs
+beside Gears rather than over it: remove Gears 0.10.0 first (and GearsCraft 0.50.0, this plugin's
+first release, under the id `gears`), or you get two sets of buttons. A newer OmiGears replaces
+an older one: the review says "This replaces the installed OmiGears …" and Install replaces it.
+By script, add `"replace": true`.
 
-**Updates.** Once GearsCraft is installed, SolidCraft looks for newer versions itself: at each
+**Updates.** Once OmiGears is installed, SolidCraft looks for newer versions itself: at each
 start, and once a day while it stays open, it asks GitHub for the latest release of
-[omigamedev/gearscraft](https://github.com/omigamedev/gearscraft). A newer one shows **Update to
+[omigamedev/omigears](https://github.com/omigamedev/omigears). A newer one shows **Update to
 …** on the plugin's card in **Preferences > Plugins**; it is downloaded, checked against the
 checksum GitHub lists for it, and installed after the same review as Install, with no restart.
 Pre-releases are never offered, and SolidCraft's **Check at start and once a day** setting turns
-the checks off. Gears 0.10.0 has no such check, so install GearsCraft by hand once.
+the checks off. Only the first install is by hand.
 
 ## Command names
 
 Each entry declares two names in its manifest `slots`:
 
 - a `menu` slot whose name is the command's title: in the Plugins menu, on its dialog and in the
-  ribbon button's hover text ("GearsCraft: Spur gear");
+  ribbon button's hover text ("OmiGears: Spur gear");
 - a `ribbon` slot whose name is the short label under its ribbon button ("Spur").
 
 That is how SolidCraft reads slot names, from 0.43 to the current 0.51 development line. (Its
@@ -470,13 +471,14 @@ would differ near the root.
 ```bash
 rustup target add wasm32-unknown-unknown
 cargo install wasm-tools
-./build.sh           # tests, builds the component, writes gears-0.50.0.zip
+./build.sh           # tests, builds the component, writes omigears-0.50.1.zip
 ./build.sh --test    # and runs plugin-tests/ through SolidCraft itself
 ./build.sh --no-test # only builds the zip, without the unit tests (GitHub's build)
 ```
 
-`build.sh` reads the version from `package/plugin.json` and packs the manifest, the component,
-the licence and `icons/*.svg`. It needs Python 3 (`python3`, `python` or `py`; on Windows the
+`build.sh` reads the id and version from `package/plugin.json` and packs the manifest, the
+component, the licence, `THIRD-PARTY-LICENSES.txt` (written by `tools/third_party_licenses.py`
+from Cargo's records of the crates compiled in) and `icons/*.svg`. It needs Python 3 (`python3`, `python` or `py`; on Windows the
 Microsoft Store's `python3` placeholder is skipped). When it finds `solidcraft-cli` (on the
 `PATH`, or named by `SOLIDCRAFT_CLI`; Windows installs it in `C:\Program Files\SolidCraft`), it
 checks the package as Install does, icons included.
@@ -512,23 +514,27 @@ tests: they run on the dev machine before a release.
 To release a version:
 
 1. Set the version in `package/plugin.json`, in `solidcraft-workshop.json` (its `version` and the
-   package's file name) and in `Cargo.toml`: it follows the SolidCraft release GearsCraft targets.
+   package's file name) and in `Cargo.toml`: it follows the SolidCraft release OmiGears targets.
    Write `release-notes/<version>.md`.
 2. Run `./build.sh --test`, commit, then tag and push both:
-   `git tag v0.50.0 && git push origin main v0.50.0`.
+   `git tag v0.50.1 && git push origin main v0.50.1`.
 
 The tag must be `v` and the version in `plugin.json`, and `solidcraft-workshop.json` must name the
 same version and zip, or the build fails. The workflow then publishes the GitHub release
-"GearsCraft <version>" with `gears-<version>.zip` and those notes (GitHub's generated notes if the
+"OmiGears <version>" with `omigears-<version>.zip` and those notes (GitHub's generated notes if the
 file is missing), and SolidCraft offers it to installed copies at their next start or within a
 day. A version with a suffix, such as `0.51.0-rc.1`, becomes a pre-release, which the
 latest-release link and SolidCraft's update check skip.
 
-**Workshop.** `solidcraft-workshop.json` describes GearsCraft for the
+**Workshop.** `solidcraft-workshop.json` describes OmiGears for the
 [SolidCraft Workshop](https://workshop.solidcraft.io/): its summary, tags, the release's zip and
-its pictures (the first is the cover). After each release, check `omigamedev/gearscraft` under
-**List from GitHub** on the Workshop's publish page: the first time lists GearsCraft, later times
+its pictures (the first is the cover). After each release, check `omigamedev/omigears` under
+**List from GitHub** on the Workshop's publish page: the first time lists OmiGears, later times
 add the new version.
+
+When GitHub Actions can't run, publish from the dev machine with the GitHub CLI, after
+`./build.sh --test` and pushing the tag: `gh release create v<version> omigears-<version>.zip
+--title "OmiGears <version>" --notes-file release-notes/<version>.md`.
 
 ## How SolidCraft plugins work (experimental)
 
@@ -560,6 +566,7 @@ segments is slow; if a large gear runs out of time, lower **Points per flank**.
 
 ## License
 
-[MIT](LICENSE): copyright 2026 bbonsen, who wrote Gears (up to 0.10.0), and omigamedev.
+[MIT](LICENSE): copyright 2026 bbonsen, who wrote Gears (up to 0.10.0), and omigamedev. The zip
+also carries `THIRD-PARTY-LICENSES.txt`, the licences of the Rust crates compiled into the plugin.
 `wit/plugin.wit` is SolidCraft's plugin interface, copied unchanged and licensed by its authors
 under MIT OR Apache-2.0.

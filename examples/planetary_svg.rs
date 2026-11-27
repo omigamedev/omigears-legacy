@@ -1,6 +1,6 @@
 //! Writes an SVG of a planetary set as the plugin lays it out:
 //! `cargo run --example planetary_svg > planetary.svg`
-use gears::gear::{Mods, Planetary};
+use omigears::gear::{Mods, Planetary};
 
 fn path(pts: &[[f64; 2]]) -> String {
     let mut d = String::new();

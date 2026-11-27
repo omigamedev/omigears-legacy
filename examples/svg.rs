@@ -1,7 +1,7 @@
 //! Writes an SVG of the profiles the plugin draws: `cargo run --example svg > preview.svg`
 //! Top: a 20-tooth gear meshing with a 12-tooth pinion. Bottom: a bevel gear's heel profile
 //! (20:40) and the sections of 1- and 3-start worms, square to their axes.
-use gears::gear::{BevelGear, Mods, SpurGear, Worm};
+use omigears::gear::{BevelGear, Mods, SpurGear, Worm};
 use std::f64::consts::PI;
 
 fn path(pts: &[[f64; 2]], dx: f64, dy: f64, rot: f64) -> String {

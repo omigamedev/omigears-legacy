@@ -1,6 +1,6 @@
 //! Writes an SVG comparing tooth modifications on a 14-tooth, module-2 gear, two teeth each:
 //! `cargo run --example mods_svg > mods.svg`
-use gears::gear::{Mods, SpurGear};
+use omigears::gear::{Mods, SpurGear};
 use std::f64::consts::PI;
 
 fn main() {

@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "id": "gears",
-  "name": "GearsCraft",
+  "id": "omigears",
+  "name": "OmiGears",
   "kind": "plugin",
-  "version": "0.50.0",
+  "version": "0.50.1",
   "licence": "MIT",
   "min_app_version": "0.49.1",
   "summary": "Spur, helical, herringbone, bevel, hypoid, worm, rack, internal, planetary and cycloidal gears, built as editable sketches and features.",
@@ -12,7 +12,7 @@
   "tags": ["gears", "mechanisms", "involute", "helical", "bevel", "worm", "planetary", "cycloidal", "rack", "hypoid"],
   "permissions": ["commands:browser", "commands:document", "commands:sketch", "commands:solid"],
   "files": [
-    { "asset": "gears-0.50.0.zip", "role": "package" },
+    { "asset": "omigears-0.50.1.zip", "role": "package" },
     { "path": "preview-planetary.png", "role": "image" },
     { "path": "preview.png", "role": "image" },
     { "path": "preview-cycloidal.png", "role": "image" },

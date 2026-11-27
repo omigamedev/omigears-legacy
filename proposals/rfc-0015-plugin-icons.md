@@ -4,7 +4,7 @@
 > choice pictures as SVG from the plugin package"), much as proposed below: an entry's
 > `input_schema` names a package SVG with `x-solidcraft-icon`, the host parses it in its own icon
 > subset and palette roles, and a missing or refused file falls back to the generic icon. Images
-> are not covered by the approval hash, unlike the suggestion below. GearsCraft 0.50.0 uses them.
+> are not covered by the approval hash, unlike the suggestion below. OmiGears uses them.
 >
 > The separate point at the end still stands on SolidCraft main (0.51 development): the table in
 > `docs/plugins.md` says a `ribbon` slot named other than a Design tab adds a Plugins ribbon tab,
@@ -18,7 +18,7 @@ A draft to post on SolidCraft's RFC 0015 discussion
 
 **Open question 2 (icons): a case for plugin-supplied single-colour SVGs, from a working plugin**
 
-I maintain a `commands@0.1` plugin, GearsCraft (https://github.com/omigamedev/gearscraft), with
+I maintain a `commands@0.1` plugin, OmiGears (https://github.com/omigamedev/omigears), with
 twelve commands: spur, helical, herringbone, internal, planetary, rack and pinion, bevel, hypoid,
 worm, worm wheel, cycloidal and cycloidal drive. In 0.43.0 all twelve ribbon buttons show the
 same `prefs_plugins` icon, so the label is the only way to tell them apart.

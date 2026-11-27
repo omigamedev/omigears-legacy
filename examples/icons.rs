@@ -5,7 +5,7 @@
 //! intrinsic size, artwork centred on (32, 32) inside 5…59, 2.55-unit outlines with round caps
 //! and joins, and a single colour (`currentColor`) so the host can tint them. Gear outlines use
 //! few teeth so they stay legible at toolbar size.
-use gears::gear::{CycloidalDrive, CycloidalGear, InternalGear, Mods, Planetary, Rack, SpurGear};
+use omigears::gear::{CycloidalDrive, CycloidalGear, InternalGear, Mods, Planetary, Rack, SpurGear};
 use std::f64::consts::PI;
 use std::fmt::Write as _;
 
