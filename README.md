@@ -511,16 +511,24 @@ tests: they run on the dev machine before a release.
 
 To release a version:
 
-1. Set the version in `package/plugin.json` (and `Cargo.toml`): it follows the SolidCraft release
-   GearsCraft targets. Write `release-notes/<version>.md`.
+1. Set the version in `package/plugin.json`, in `solidcraft-workshop.json` (its `version` and the
+   package's file name) and in `Cargo.toml`: it follows the SolidCraft release GearsCraft targets.
+   Write `release-notes/<version>.md`.
 2. Run `./build.sh --test`, commit, then tag and push both:
    `git tag v0.50.0 && git push origin main v0.50.0`.
 
-The tag must be `v` and the version in `plugin.json`, or the build fails. The workflow then
-publishes the GitHub release "GearsCraft <version>" with `gears-<version>.zip` and those notes
-(GitHub's generated notes if the file is missing), and SolidCraft offers it to installed copies
-at their next start or within a day. A version with a suffix, such as `0.51.0-rc.1`, becomes a
-pre-release, which the latest-release link and SolidCraft's update check skip.
+The tag must be `v` and the version in `plugin.json`, and `solidcraft-workshop.json` must name the
+same version and zip, or the build fails. The workflow then publishes the GitHub release
+"GearsCraft <version>" with `gears-<version>.zip` and those notes (GitHub's generated notes if the
+file is missing), and SolidCraft offers it to installed copies at their next start or within a
+day. A version with a suffix, such as `0.51.0-rc.1`, becomes a pre-release, which the
+latest-release link and SolidCraft's update check skip.
+
+**Workshop.** `solidcraft-workshop.json` describes GearsCraft for the
+[SolidCraft Workshop](https://workshop.solidcraft.io/): its summary, tags, the release's zip and
+its pictures (the first is the cover). After each release, check `omigamedev/gearscraft` under
+**List from GitHub** on the Workshop's publish page: the first time lists GearsCraft, later times
+add the new version.
 
 ## How SolidCraft plugins work (experimental)
 

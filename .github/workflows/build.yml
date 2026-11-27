@@ -30,14 +30,27 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check the tag against plugin.json
+      - name: Check the tag against plugin.json and solidcraft-workshop.json
         if: github.ref_type == 'tag'
         run: |
-          version=$(python3 -c "import json; print(json.load(open('package/plugin.json', encoding='utf-8'))['version'])")
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match version $version in package/plugin.json: tag v$version instead"
-            exit 1
-          fi
+          python3 - "$GITHUB_REF_NAME" <<'PY'
+          import json, sys
+          tag = sys.argv[1]
+          plugin = json.load(open("package/plugin.json", encoding="utf-8"))
+          workshop = json.load(open("solidcraft-workshop.json", encoding="utf-8"))
+          plugin_id, version = plugin["id"], plugin["version"]
+          problems = []
+          if tag != f"v{version}":
+              problems.append(f"tag {tag} does not match version {version} in package/plugin.json: tag v{version} instead")
+          if (workshop.get("id"), workshop.get("version")) != (plugin_id, version):
+              problems.append(f"solidcraft-workshop.json names {workshop.get('id')} {workshop.get('version')}, package/plugin.json {plugin_id} {version}")
+          packages = [f.get("asset") for f in workshop.get("files", []) if f.get("role") == "package"]
+          if packages != [f"{plugin_id}-{version}.zip"]:
+              problems.append(f"solidcraft-workshop.json's package is {packages}, not {plugin_id}-{version}.zip")
+          for problem in problems:
+              print(f"::error::{problem}")
+          sys.exit(1 if problems else 0)
+          PY
 
       - name: Install the WebAssembly target
         run: rustup target add wasm32-unknown-unknown

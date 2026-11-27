@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "gears",
+  "name": "GearsCraft",
+  "kind": "plugin",
+  "version": "0.50.0",
+  "licence": "MIT",
+  "min_app_version": "0.49.1",
+  "summary": "Spur, helical, herringbone, bevel, hypoid, worm, rack, internal, planetary and cycloidal gears, built as editable sketches and features.",
+  "description": "Profile shift, root fillets, tip relief and crowning; pairs and sets come out in mesh. Based on Gears by bbonsen.",
+  "category": "generators",
+  "tags": ["gears", "mechanisms", "involute", "helical", "bevel", "worm", "planetary", "cycloidal", "rack", "hypoid"],
+  "permissions": ["commands:browser", "commands:document", "commands:sketch", "commands:solid"],
+  "files": [
+    { "asset": "gears-0.50.0.zip", "role": "package" },
+    { "path": "preview-planetary.png", "role": "image" },
+    { "path": "preview.png", "role": "image" },
+    { "path": "preview-cycloidal.png", "role": "image" },
+    { "path": "preview-mods.png", "role": "image" }
+  ]
+}
