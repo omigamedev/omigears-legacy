@@ -33,7 +33,11 @@ development line) keeps the bodies, placements, folders and joints a plugin hide
 accepts the run, but not its sketches. Hide them in the browser, or leave them for SolidCraft
 to fix.
 
-![Two meshing profiles](preview.png)
+![OmiGears: all you need is gears](images/omigears-landscape.png)
+
+The pictures here are gears OmiGears made in SolidCraft and put in mesh there, then rendered
+in Blender. SolidCraft's interference check finds no overlap between them beyond hairline
+contact (under 0.2 mm³).
 
 ## Install
 
@@ -172,8 +176,6 @@ and pressure angle mesh when their centres are **(z1 + z2) × module / 2** apart
 
 ## Tooth modifications
 
-![Profile shift, root fillet and tip relief against the standard tooth (dashed)](preview-mods.png)
-
 | Field | Default | Meaning | Entries |
 |---|---|---|---|
 | `profile_shift` | 0 | Profile shift coefficient x, −0.6 to 1.2 | `spur`, `helical`, `herringbone`, `rack` (pinion) |
@@ -229,12 +231,16 @@ apart.
 
 ## Herringbone (entry `herringbone`)
 
+![A herringbone pair, 30 and 18 teeth at 25°, in mesh](images/herringbone.png)
+
 Takes the same inputs as `helical`, with a default face width of 20 mm. `hand` is the hand of
 the half on the +normal side; the other half has the opposite hand. A mating herringbone gear
 needs the same helix angle and the opposite hand. The halves cancel each other's thrust, so the
 gear needs no thrust bearing.
 
 ## Straight bevel gears (entry `bevel`, shafts at 90°)
+
+![A miter pair of straight bevel gears, 20 teeth each](images/bevel.png)
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -256,6 +262,8 @@ To make the mate, swap `teeth` and `mate_teeth`. The two axes meet at 90° at th
 is `apex_distance_mm` (returned) along each gear's axis from its heel plane.
 
 ## Worms (entry `worm`) and worm wheels (entry `worm-wheel`)
+
+![A 30-tooth worm wheel and its single-start worm](images/worm.png)
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -290,6 +298,8 @@ than along lines. That is fine for light loads and 3D printing.
 
 ## Internal gears (entry `internal`)
 
+![A 60-tooth internal gear and a 20-tooth pinion inside it](images/internal.png)
+
 | Field | Default | Meaning |
 |---|---|---|
 | `teeth` | 60 | 12–300 |
@@ -311,7 +321,7 @@ innermost part is radial rather than involute; the reply warns.
 
 ## Planetary gear sets (entry `planetary`)
 
-![A 12/18/48 set with three planets](preview-planetary.png)
+![A 12/18/48 set with three planets](images/planetary.png)
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -338,7 +348,7 @@ carrier.
 
 ## Cycloidal gears (entries `cycloidal` and `cycloidal-drive`)
 
-![Cycloidal teeth in mesh, and a cycloidal drive](preview-cycloidal.png)
+![A 40-tooth cycloidal gear and its 10-tooth mate](images/cycloidal.png)
 
 ### Cycloidal teeth (`cycloidal`)
 
@@ -361,6 +371,8 @@ cycloidal gears run correctly only with the mate they were drawn for and exactly
 distance, (teeth + mate teeth) × module / 2; the reply gives it.
 
 ### Cycloidal drives (`cycloidal-drive`)
+
+![A 12-pin cycloidal drive: the lobed disc in its pin housing](images/cycloidal-drive.png)
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -393,6 +405,8 @@ The entry refuses an eccentricity or pin size that would make the disc's outline
 itself, and output holes that do not fit.
 
 ## Rack and pinion (entry `rack`)
+
+![A 14-tooth rack and its 16-tooth pinion](images/rack.png)
 
 | Field | Default | Meaning |
 |---|---|---|

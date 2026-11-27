@@ -13,9 +13,14 @@
   "permissions": ["commands:browser", "commands:document", "commands:sketch", "commands:solid"],
   "files": [
     { "asset": "omigears-0.50.1.zip", "role": "package" },
-    { "path": "preview-planetary.png", "role": "image" },
-    { "path": "preview.png", "role": "image" },
-    { "path": "preview-cycloidal.png", "role": "image" },
-    { "path": "preview-mods.png", "role": "image" }
+    { "path": "images/omigears-landscape.png", "role": "image" },
+    { "path": "images/planetary.png", "role": "image" },
+    { "path": "images/herringbone.png", "role": "image" },
+    { "path": "images/worm.png", "role": "image" },
+    { "path": "images/bevel.png", "role": "image" },
+    { "path": "images/cycloidal-drive.png", "role": "image" },
+    { "path": "images/rack.png", "role": "image" },
+    { "path": "images/cycloidal.png", "role": "image" },
+    { "path": "images/internal.png", "role": "image" }
   ]
 }
