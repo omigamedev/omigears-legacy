@@ -2,10 +2,9 @@
 
 Based on [Gears](https://github.com/bbonsen/solidcraftGearsPlugin) by bbonsen.
 
-Makes gears in SolidCraft. It adds twelve commands to the Plugins group on the Model tab and to the
-Plugins menu. You fill in a
-form, and the plugin computes the tooth profile, then builds it with ordinary SolidCraft
-commands:
+Makes gears in SolidCraft. Its twelve gear commands, and **Edit gear**, sit behind one **Gears**
+button in the Plugins group on the Model tab, and in the Plugins menu. You fill in a form, and the
+plugin computes the tooth profile, then builds it with ordinary SolidCraft commands:
 
 | Entry | Builds it as |
 |---|---|
@@ -24,8 +23,9 @@ commands:
 
 The result is ordinary editable sketches, extrudes, sweeps, lofts and coils, so you can modify it
 later. The timeline names each feature after its gear ("Spur gear z20 m2", with its sketch
-"Spur gear z20 m2 profile"). The whole run is a single undo step. The plugin needs no file,
-network or settings access.
+"Spur gear z20 m2 profile"). The whole run is a single undo step. The design also keeps each
+gear's inputs, so **Edit gear** can reopen its form and change it where it is
+([Editing a gear](#editing-a-gear)). The plugin needs no file, network or settings access.
 
 A run also asks SolidCraft to hide the sketches it drew. Extrude hides its own sketch anyway,
 but the sketches of sweeps, lofts and coils stay shown for now: SolidCraft (0.49 to the 0.51
@@ -41,29 +41,29 @@ contact (under 0.2 mm³).
 
 ## Install
 
-**Requires SolidCraft 0.49.1 or later; 0.50.0 or later shows the forms best.** Older releases
-refuse the manifest: it names the repository its updates come from (`updates`, new in 0.49.1)
-and marks the slowest entries as long jobs (`"job": true`, new in 0.48). What each release adds:
+**Requires SolidCraft 0.50.0 or later.** Older releases refuse the manifest: it puts the commands
+behind one ribbon button (`ribbon_groups`) and names the oldest SolidCraft it runs on
+(`min_host_version`), both new in 0.50. What each release adds:
 
 | SolidCraft | What the plugin uses |
 |---|---|
 | 0.44 | Its own icon on every command, and pictures in the hand dropdowns |
 | 0.46 | Fields that only matter for another field's value are hidden until they do |
-| 0.48 | Long jobs (required) |
-| 0.49.1 | Update checks (required), and the fields in a sensible order instead of alphabetically |
-| 0.50 | Folding "Tooth modifications" and "Options" sections |
+| 0.48 | Long jobs; data kept in the design and forms reopened filled in, for Edit gear |
+| 0.49.1 | Update checks, and the fields in a sensible order instead of alphabetically |
+| 0.50 | One **Gears** button for every command, and folding "Tooth modifications" and "Options" sections |
 
-OmiGears' version follows the SolidCraft release it targets: 0.50.1 is built and tested for
-SolidCraft 0.50.0, and runs on 0.49.1 and later.
+OmiGears' version follows the SolidCraft release it targets: 0.50.2 is built and tested for
+SolidCraft 0.50.0, and needs 0.50.0 or later. (OmiGears 0.50.1 still runs on 0.49.1.)
 
-Download `omigears-0.50.1.zip` from the
+Download `omigears-0.50.2.zip` from the
 [latest release](https://github.com/omigamedev/omigears/releases/latest). In SolidCraft
 (desktop), open **Preferences > Plugins > Install plugin…** and pick it. It asks for no
 permissions, and its fuel and memory requests fit SolidCraft's default limits. You can also
 install it from a script:
 
 ```json
-[{"command":"plugin.install","params":{"path":"omigears-0.50.1.zip"}}]
+[{"command":"plugin.install","params":{"path":"omigears-0.50.2.zip"}}]
 ```
 
 OmiGears' plugin id is `omigears`, so its commands are `omigears.spur` and so on. It installs
@@ -80,18 +80,22 @@ checksum GitHub lists for it, and installed after the same review as Install, wi
 Pre-releases are never offered, and SolidCraft's **Check at start and once a day** setting turns
 the checks off. Only the first install is by hand.
 
-## Command names
+## The Gears button and command names
+
+The Model tab's Plugins group shows one **Gears** button (`ribbon_groups` in the manifest); it
+opens a menu of the twelve gears and Edit gear, by their titles. The Plugins menu lists them all
+too. A command you pin to the ribbon on its own keeps its own button, with its ribbon label.
 
 Each entry declares two names in its manifest `slots`:
 
-- a `menu` slot whose name is the command's title: in the Plugins menu, on its dialog and in the
-  ribbon button's hover text ("OmiGears: Spur gear");
-- a `ribbon` slot whose name is the short label under its ribbon button ("Spur").
+- a `menu` slot whose name is the command's title: in the Gears and Plugins menus, on its dialog
+  and in a button's hover text ("OmiGears: Spur gear");
+- a `ribbon` slot whose name is the short label under its own ribbon button ("Spur").
 
 That is how SolidCraft reads slot names, from 0.43 to the current 0.51 development line. (Its
 `docs/plugins.md` says a `ribbon` slot named other than a Design tab adds a Plugins ribbon tab;
-the code, `crates/ui-egui/src/plugin_slots.rs`, adds no such placement and uses the name as the
-label of the button in the Model tab's Plugins group.)
+the code, `crates/ui-egui/src/plugin_slots.rs`, adds no such placement, and
+`crates/ui-egui/src/plugin_menu.rs` uses the names as the titles and labels.)
 
 | Entry | Title | Ribbon label |
 |---|---|---|
@@ -107,28 +111,31 @@ label of the button in the Model tab's Plugins group.)
 | `worm-wheel` | Worm wheel | Worm wheel |
 | `cycloidal` | Cycloidal gear | Cycloidal |
 | `cycloidal-drive` | Cycloidal drive | Cyclo drive |
+| `edit` | Edit gear | Edit gear |
 
 ## Icons
 
-Every command has its own icon, on its ribbon button, in the Plugins menu and in its dialog's
-header (SolidCraft 0.44 and later, through `x-solidcraft-icon` in each entry's input schema; the
-package ships them in `icons/`):
+Every command has its own icon, in the Gears and Plugins menus and in its dialog's header, and the
+Gears button has one of two meshing gears (SolidCraft 0.44 and later, through `x-solidcraft-icon`
+in each entry's input schema and the group's `icon`; the package ships them in `icons/`):
 
-![The twelve command icons at 96 px and at 24 px in light and dark themes](icons/contact-sheet.png)
+![The command icons and the Hand pictures at 96 px and 24 px, in the light and dark themes](icons/contact-sheet.png)
 
-They are drawn from the plugin's own geometry code (`cargo run --example icons` rewrites them):
-the real tooth outlines for spur, internal, planetary, rack and pinion, worm wheel and both
-cycloidal entries, and side views from the same formulas for helical, herringbone, bevel,
-hypoid and worm (tooth lines turning at the helix angle, running to the cone apex, following the
-thread). Teeth are few so they stay legible at toolbar size, and mating parts are drawn slightly
-apart. They are in SolidCraft's icon SVG subset, which the app checks before drawing one:
-`viewBox="0 0 64 64"` with no fixed size, absolute path commands only, artwork centred inside
-5…59, 2.55-unit lines, and only `currentColor`, so they follow the light and dark themes.
+They are drawn like SolidCraft's own toolbar icons (its `crates/look/icons/STYLE_GUIDE.md`): one
+body in SolidCraft's isometric icon projection, the gear in the blue result colours and a mating
+part (pinion, worm, pin housing, ring) in grey, faces shaded by the way they face, and 2.55-unit
+outlines centred on the edges. Side faces carry no lines between them, so a toothed rim reads by
+its shading instead of a band of outlines. Teeth are few so they survive at toolbar size; parts too
+small to keep them are drawn round, so the planetary set is a sun and three planets in a ring.
+Edit gear's icon is a spur with a pencil. `tools/make_icons.py` draws them (`python3 tools/make_icons.py`) and `tools/icon_sheet.py` renders
+this sheet with Inkscape. They are in SolidCraft's icon SVG subset, which the app checks before
+drawing one: `viewBox="0 0 64 64"`, absolute `M L A Z` paths, and only the icon palette's role
+colours, which the app maps to the light or dark theme, the accent and the colour-vision setting.
 `solidcraft-cli plugin check` reports any icon the app would refuse.
 
 The **Hand** dropdowns (helical, herringbone, worm, worm wheel, hypoid) also show a picture of
-each choice, `icons/hand-right.svg` and `icons/hand-left.svg`: a helix whose visible side rises to
-the right, as an ordinary screw's does, or to the left.
+each choice, `icons/hand-right.svg` and `icons/hand-left.svg`: a cylinder whose helix strands rise
+to the right on its visible side, as an ordinary screw's do, or to the left.
 
 ## Forms, repeated runs and long runs
 
@@ -150,13 +157,58 @@ the right, as an ordinary screw's does, or to the left.
   progress row with a cancel button, and no live preview in their forms. The others preview as
   you type and must finish within 30 s. In SolidCraft 0.48 to 0.50 that time includes the
   modelling kernel's own work, which grows with the number of segments in a profile (a 5000
-  segment ring takes about 20 s to extrude); from 0.51 only the plugin's own code counts. If a
-  very large gear runs out of time, lower **Points per flank**.
+  segment ring takes about 20 s to extrude); from 0.51 only the plugin's own code counts.
+  Automatic points keep large gears light; if one still runs out of time, set a low **Points per
+  flank** (2 is the least).
 - **Rings have a size limit.** SolidCraft's extrude (0.49 to 0.51 at least) fails with "SMLib's
   result is not a closed solid" on a profile of more than about 5000 segments around a hole: a
-  bore, or a ring gear's outer circle. A plain 6000-segment outline still extrudes. Rather than
-  wait for that failure, a run whose outline around a hole is over 5000 segments is refused
-  with the most points per flank (or per lobe) that fit, for example 6 for a 300-tooth ring.
+  bore, or a ring gear's outer circle. A plain 6000-segment outline still extrudes. Automatic
+  points stay under that (a 300-tooth ring gets 3000 segments). Rather than wait for the failure,
+  a run that asks for more points than fit is refused with the most points per flank (or per
+  lobe) that do, for example 6 for a 300-tooth ring.
+
+## Editing a gear
+
+Each gear a run makes (OmiGears 0.50.2 and later) is recorded in the design: the command, its
+inputs, and the sketches and features it made. The record is saved with the design and follows
+undo and redo.
+
+**Edit gear** (in the Gears menu) changes a gear after the fact. Pick its body, or one of its
+faces, and Run: the gear's own form opens, filled in with the inputs it was made with. Change
+them and Run again. A set made by one run (a planetary set, a rack and its pinion, a cycloidal
+pair, a cycloidal drive) is one gear here: pick any of its bodies, and the edit changes the set.
+The reopened form starts with Preview off; turned on, it previews the edit.
+
+- **Most changes are made in place**: more teeth, another module, angle, width, bore or number of
+  points. The gear makes the same kinds of sketches and features as before, so each one is
+  changed where it is in the timeline: a sketch takes its new outline and keeps its id, and a
+  feature is rebuilt with its new inputs. Features you added after the gear (a hole, a fillet,
+  a join) are rebuilt on the changed gear.
+- **Changes that make other steps rebuild the gear** in place of the old one: crowning turned on
+  or off, the rack's pinion or the cycloidal mate added or left out, a bore added to a bevel or
+  hypoid gear (they cut it after the gear), another number of worm starts. The old sketches and
+  features are deleted and the new ones built where they were, and the history marker goes
+  back where it was. A later feature that referred to a face or an edge of the old gear may need
+  it picked again: the reply lists the features that fail (`failing`).
+- **Names follow the new inputs**, as a new run's would ("Spur gear z24 m2"), replacing names
+  you gave the gear's sketches, features or bodies.
+- **If the gear's features were all deleted**, the edit makes the gear anew.
+
+An edit takes longer than a new gear: SolidCraft builds each changed feature to check it, and
+then the features after the gear once more. Most edits take about one and a half times as long
+as a new gear; a herringbone gear takes about twice as long. While it makes the changes, the edit
+rolls the history back to just before the gear, so later features are rebuilt once, not after
+each change.
+
+Limits:
+
+- Gears made before OmiGears 0.50.2 have no record: Edit gear says so. Make them again to edit them.
+- Edit gear opens a form, so it needs the app. In a script, through MCP or in
+  `solidcraft-cli plugin test`, SolidCraft answers `interactive_required`. There, call the gear's
+  command with its inputs and `"op"` set to the gear's record, which every run's reply gives as
+  `record`: `{"teeth": 24, "op": "1"}` changes gear 1 to 24 teeth.
+- A design whose OmiGears data a newer version saved is only read: this version makes gears in
+  it, but does not record or edit them.
 
 ## Inputs (entry `spur`)
 
@@ -169,7 +221,7 @@ the right, as an ordinary screw's does, or to the left.
 | `bore` | 0 | Centre hole diameter in mm. 0 means no hole |
 | `backlash` | 0 | Thins each tooth by this much at the pitch circle, in mm |
 | `plane` | XY | XY, XZ or YZ |
-| `flank_points` | 8 | Points per tooth flank (2–40). More points give a smoother tooth but a heavier sketch |
+| `flank_points` | 0 | Points per tooth flank: 0 is Automatic (see [Geometry](#geometry)), or 2–40. More points give a smoother tooth but a heavier sketch |
 
 The plugin returns the pitch, tip, root and base diameters. Two gears with the same module
 and pressure angle mesh when their centres are **(z1 + z2) × module / 2** apart.
@@ -361,7 +413,7 @@ carrier.
 | `thickness` | 6 | Face width, mm |
 | `bore`, `mate_bore` | 0 | Bore diameters, mm |
 
-`backlash`, `plane` and `flank_points` (default 12) work as for `spur`.
+`backlash`, `plane` and `flank_points` work as for `spur`.
 
 This is the classic clockmaking layout. Above the pitch circle, each flank is an epicycloid
 traced by a circle half the size of the mate's pitch circle. Below it, the flank is a straight
@@ -386,7 +438,7 @@ distance, (teeth + mate teeth) × module / 2; the reply gives it.
 | `output_holes` | 0 | Holes for output pins, on a circle about the disc's centre |
 | `output_pin_diameter` | 5 | The holes are this + 2 × eccentricity, so the pins can orbit inside them |
 | `output_circle_diameter` | between bore and lobes | Circle the output holes sit on, mm |
-| `lobe_points` | 60 | Points per lobe |
+| `lobe_points` | 0 | Points per lobe: 0 is Automatic, or 8–200 |
 | `plane` | XY | |
 
 It builds two bodies:
@@ -399,8 +451,9 @@ It builds two bodies:
   rollers, drill the pin holes yourself.
 
 One turn of the input eccentric moves the disc back by one lobe, so the output turns at
-1 / (pins − 1) of the input speed, in the opposite direction. With the default 60 points per
-lobe, the outline's straight segments sit within about 0.008 mm of the true curve.
+1 / (pins − 1) of the input speed, in the opposite direction. Automatic lobe points keep the
+outline within 1 % of the eccentricity of a 200-point outline: 0.015 mm for the default drive,
+which gets 49 points per lobe.
 The entry refuses an eccentricity or pin size that would make the disc's outline fold over
 itself, and output holes that do not fit.
 
@@ -480,12 +533,20 @@ line. Root and tip lands are short polyline arcs. Undercut is not modelled: belo
 teeth at 20° (fewer for a helical gear), the plugin returns a warning, and a real cut gear
 would differ near the root.
 
+**Points per flank.** Automatic, the default (0), draws each flank with the fewest points, from 3
+to 40, that keep it within 1 % of the module of a 40-point flank, measured over the tooth on +x.
+A large gear's flanks are flatter, so it needs fewer: 3 points for a 150-tooth spur, 7 for the
+default 20 teeth, 8 for 6 teeth. A planetary set takes the most that any of its parts needs,
+and a cycloidal pair the more of the gear's and its mate's. A cycloidal drive's lobes are measured
+the same way against a 200-point lobe, to 1 % of the eccentricity, with 8 to 200 points. Any other
+number is used as given.
+
 ## Build
 
 ```bash
 rustup target add wasm32-unknown-unknown
 cargo install wasm-tools
-./build.sh          # tests, builds the component, writes omigears-0.50.1.zip
+./build.sh          # tests, builds the component, writes omigears-0.50.2.zip
 ./build.sh --test   # and runs plugin-tests/ through SolidCraft itself
 ```
 
@@ -501,22 +562,28 @@ scratch folder and runs each entry in SolidCraft's own modelling kernel. Each ca
 bodies and the volume to expect, worked out from the profiles the entry draws (shoelace areas,
 the frustum rule for a scaled sweep, Simpson's rule for the crowned loft, the coil's first
 moment for a worm), not read back from SolidCraft, to 0.1 %. `spur-again` runs in a design that
-already has a feature and a body named "Spur gear z20 m2". With `--test`, a case that fails, or
-an entry no case covers, fails the build.
+already has a feature and a body named "Spur gear z20 m2". The edit cases start from designs
+that hold a gear OmiGears recorded (`recorded-spur.sc`, `recorded-herringbone.sc`, saved by
+`solidcraft-cli run` with this version): `spur-edit-in-place` and `herringbone-edit` change it in
+place, `spur-edit-rebuilt` crowns the spur, which rebuilds it, and each expects the volume
+SolidCraft gives a new gear with the same inputs. `edit-gear` picks the recorded spur and expects
+`interactive_required`, SolidCraft's answer to a form opened outside the app. With `--test`, a
+case that fails, or an entry no case covers, fails the build.
 
 `host-check/` runs the packaged component inside SolidCraft's real runtime crate
 (`craft-plugin-wasm`), using a host that records each command call, and tries the largest
-inputs the forms allow against the fuel, memory and message-size limits. It expects a
-SolidCraft checkout next to this repository:
+inputs the forms allow, with 40 points and with Automatic, and edits of them, against the fuel,
+memory and message-size limits. It expects a SolidCraft checkout next to this repository:
 
 ```bash
 git clone --depth 1 https://github.com/tangency-labs/solidcraft ../solidcraft
 cd host-check && cargo run --release
 ```
 
-`wit/plugin.wit` is copied unchanged from SolidCraft (`crates/craft-plugin/wit-0.1/plugin.wit`,
-MIT OR Apache-2.0): `craft:plugin@0.1.0`, which SolidCraft keeps frozen and still runs. The
-current interface is `craft:plugin@0.2.0`; the plugin uses nothing that needs it.
+`wit/plugin.wit` is copied unchanged from SolidCraft 0.50.0 (`crates/craft-plugin/wit/plugin.wit`,
+MIT OR Apache-2.0): `craft:plugin@0.2.0`, the current interface, which declares the `forms` import
+Edit gear uses. The bindings come from `wit-bindgen` 0.63, the version SolidCraft's example
+plugins use; older ones cannot read this file's names such as `series-1`.
 
 ## Releasing
 
@@ -526,9 +593,9 @@ A release is built and tested on the dev machine and published with the GitHub C
    package's file name) and in `Cargo.toml`: it follows the SolidCraft release OmiGears targets.
    Write `release-notes/<version>.md`.
 2. Run `./build.sh --test`, commit, then tag (`v` and the version) and push both:
-   `git tag v0.50.1 && git push origin main v0.50.1`.
+   `git tag v0.50.2 && git push origin main v0.50.2`.
 3. Publish the release with the zip and the notes:
-   `gh release create v0.50.1 omigears-0.50.1.zip --title "OmiGears 0.50.1" --notes-file release-notes/0.50.1.md`.
+   `gh release create v0.50.2 omigears-0.50.2.zip --title "OmiGears 0.50.2" --notes-file release-notes/0.50.2.md`.
 
 SolidCraft offers the release to installed copies at their next start or within a day. A
 pre-release (`--prerelease`, for a version such as `0.51.0-rc.1`) is skipped by the
@@ -555,18 +622,22 @@ add the new version.
   calls the component's `execute(entry, params)` export. A form previews its entry on a scratch
   copy of the design as you type.
 - A successful call is committed as one undo step. Any error rolls back the whole call.
-- There is no parametric re-run: changing the gear means running the plugin again. Newer
-  capabilities (`storage@0.1` to keep data in the design, `forms@0.1` to reopen a filled-in
-  form, `ui@0.1` for panels) could make that possible.
+- SolidCraft does not run a plugin again when the design changes. A plugin can keep its own data
+  in the design (`storage@0.1`) and ask for a form to open, filled in, after its run
+  (`forms@0.1`); Edit gear is built from those two.
 
 ## Status
 
-Every entry has been run through SolidCraft 0.49.1 and 0.50.0 (the releases) and the 0.51
-development line with `solidcraft-cli plugin test`, the cases in `plugin-tests/`: all build, with
-the bodies and volumes expected. On 0.49.1 and 0.50.0, with default inputs, the slowest are
-herringbone (about 15 s, a job) and the hypoid gear (about 10 s, a job); the worm takes about 5 s. The face-to-face join of the
-herringbone halves is the kernel's heaviest step. Sweeping or extruding a profile of thousands of
-segments is slow; if a large gear runs out of time, lower **Points per flank**.
+Every entry, and editing a spur and a herringbone gear in place and by a rebuild, has been run
+through SolidCraft 0.50.0 with `solidcraft-cli plugin test`, the cases in `plugin-tests/`: all
+build, with the bodies and volumes expected. Every entry has also been edited in place on 0.50.0
+by script, with the same volume as a new gear of the same inputs, and a spur with a hole cut by
+hand after it was changed in place and crowned, keeping the hole. With default inputs the slowest
+are herringbone (about 11 s, a job; about 22 s to edit), the worm (about 6 s, a job; 8 s with two
+starts) and the helical gear (about 6 s). The face-to-face join of the herringbone halves is the
+kernel's heaviest step.
+Sweeping or extruding a profile of thousands of segments is slow; Automatic points keep large
+gears light.
 
 ## License
 

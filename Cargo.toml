@@ -1,6 +1,6 @@
 [package]
 name = "omigears"
-version = "0.50.1"
+version = "0.50.2"
 edition = "2021"
 authors = ["bbonsen", "omigamedev"]
 license = "MIT"
@@ -17,7 +17,7 @@ crate-type = ["cdylib", "rlib"]
 serde_json = "1"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-wit-bindgen = "0.36"
+wit-bindgen = "0.63"
 
 [profile.release]
 opt-level = "s"

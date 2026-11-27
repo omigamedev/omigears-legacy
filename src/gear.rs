@@ -69,6 +69,49 @@ pub struct Circles {
 pub const MIN_TEETH: u32 = 6;
 pub const MAX_TEETH: u32 = 150;
 
+/// How far Automatic points let a flank stray from its true curve: 1% of the module (of the
+/// eccentricity for a cycloidal disc's lobes).
+pub const AUTO_TOLERANCE: f64 = 0.01;
+
+/// The fewest points per flank (or lobe), from `min` to `max`, that keep `outline(n)` within
+/// `AUTO_TOLERANCE × size` of `outline(dense)`: every point of the dense outline over one of its
+/// `period` teeth or lobes, the one around angle 0, to the nearest segment of the coarse one. A
+/// flank's curve relative to the module depends on the tooth count, so a large gear, whose
+/// flanks are flatter, needs fewer points than a small one. `fallback` when an outline can't be
+/// drawn: its inputs are then refused later, with their own message.
+pub fn auto_points(size: f64, period: u32, dense: u32, (min, max): (u32, u32), fallback: u32, outline: impl Fn(u32) -> Result<Vec<[f64; 2]>, (&'static str, String)>) -> u32 {
+    let Ok(fine) = outline(dense) else { return fallback };
+    let half = PI / f64::from(period.max(1));
+    let angle = |p: &[f64; 2]| p[1].atan2(p[0]).abs();
+    let sample: Vec<[f64; 2]> = fine.into_iter().filter(|p| angle(p) <= half).collect();
+    if sample.is_empty() {
+        return fallback;
+    }
+    let tolerance = AUTO_TOLERANCE * size;
+    for n in min..=max {
+        let Ok(coarse) = outline(n) else { return fallback };
+        let near: Vec<([f64; 2], [f64; 2])> = coarse
+            .iter()
+            .zip(coarse.iter().cycle().skip(1))
+            .filter(|(a, b)| angle(a) <= 2.0 * half || angle(b) <= 2.0 * half)
+            .map(|(a, b)| (*a, *b))
+            .collect();
+        let worst = sample.iter().map(|p| near.iter().map(|(a, b)| segment_distance(*p, *a, *b)).fold(f64::INFINITY, f64::min)).fold(0.0, f64::max);
+        if worst <= tolerance {
+            return n;
+        }
+    }
+    max
+}
+
+/// The distance from `p` to the segment `a`–`b`.
+fn segment_distance(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let len2 = dx * dx + dy * dy;
+    let t = if len2 > 0.0 { (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    (p[0] - a[0] - t * dx).hypot(p[1] - a[1] - t * dy)
+}
+
 fn inv(alpha: f64) -> f64 {
     alpha.tan() - alpha
 }
@@ -341,7 +384,7 @@ pub struct BevelGear {
 }
 
 impl BevelGear {
-    fn spur(&self, teeth: u32) -> SpurGear {
+    pub fn spur(&self, teeth: u32) -> SpurGear {
         SpurGear {
             teeth,
             module: self.module,
@@ -757,7 +800,7 @@ impl Planetary {
         self.sun_teeth + 2 * self.planet_teeth
     }
 
-    fn spur(&self, teeth: u32) -> SpurGear {
+    pub fn spur(&self, teeth: u32) -> SpurGear {
         SpurGear {
             teeth,
             module: self.module,

@@ -1,20 +1,25 @@
 {
   "id": "omigears",
   "name": "OmiGears",
-  "version": "0.50.1",
+  "version": "0.50.2",
   "description": "Involute, bevel, hypoid, worm, rack, internal, planetary and cycloidal gears with profile shift, root fillets, tip relief and crowning.",
-  "capabilities": ["commands@0.1"],
+  "min_host_version": "0.50.0",
+  "capabilities": ["commands@0.2", "storage@0.1", "forms@0.1"],
   "updates": {"github": "omigamedev/omigears"},
   "runtime": {
     "module": "omigears.wasm",
-    "commands": ["browser.visibility", "document.inspect", "sketch.circle.center", "sketch.create", "sketch.finish", "sketch.line", "solid.coil", "solid.extrude", "solid.loft", "solid.sweep"],
+    "commands": ["body.rename", "browser.visibility", "document.inspect", "sketch.circle.center", "sketch.create", "sketch.finish", "sketch.line", "sketch.replace", "solid.coil", "solid.extrude", "solid.loft", "solid.sweep", "storage.get", "storage.patch", "timeline.delete", "timeline.redefine", "timeline.rename", "timeline.roll_to", "timeline.roll_to_end"],
+    "data_format": 1,
     "limits": {"fuel": 2000000000, "memory_mib": 64, "deadline_ms": 30000},
+    "ribbon_groups": [
+      {"label": "Gears", "icon": "icons/gears.svg", "entries": ["spur", "helical", "herringbone", "internal", "planetary", "rack", "bevel", "hypoid", "worm", "worm-wheel", "cycloidal", "cycloidal-drive", "edit"]}
+    ],
     "entries": [
       {
         "name": "spur", "effect": "edit",
         "slots": [{"kind": "menu", "name": "Spur gear"}, {"kind": "ribbon", "name": "Spur"}],
         "input_schema": {
-          "type": "object", "x-solidcraft-icon": "icons/spur.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible",
+          "type": "object", "x-solidcraft-icon": "icons/spur.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible", "additionalProperties": {"type": "string", "pattern": "^[0-9]+$", "description": "Edit gear's record of the gear being changed (op)"},
           "properties": {
             "teeth": {"type": "integer", "title": "Teeth", "minimum": 6, "maximum": 150, "default": 20},
             "module": {"type": "number", "title": "Module (mm)", "minimum": 0.1, "maximum": 50, "default": 2},
@@ -28,7 +33,7 @@
             "crowning": {"type": "number", "title": "Crowning (mm)", "minimum": 0, "default": 0},
             "backlash": {"type": "number", "title": "Backlash (mm)", "minimum": 0, "default": 0, "x-solidcraft-section": "Options"},
             "plane": {"type": "string", "title": "Plane", "enum": ["XY", "XZ", "YZ"], "default": "XY"},
-            "flank_points": {"type": "integer", "title": "Points per flank", "minimum": 2, "maximum": 40, "default": 8}
+            "flank_points": {"type": "integer", "title": "Points per flank (0 = automatic)", "minimum": 0, "maximum": 40, "default": 0}
           }
         }
       },
@@ -36,7 +41,7 @@
         "name": "helical", "effect": "edit",
         "slots": [{"kind": "menu", "name": "Helical gear"}, {"kind": "ribbon", "name": "Helical"}],
         "input_schema": {
-          "type": "object", "x-solidcraft-icon": "icons/helical.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible",
+          "type": "object", "x-solidcraft-icon": "icons/helical.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible", "additionalProperties": {"type": "string", "pattern": "^[0-9]+$", "description": "Edit gear's record of the gear being changed (op)"},
           "properties": {
             "teeth": {"type": "integer", "title": "Teeth", "minimum": 6, "maximum": 150, "default": 20},
             "module": {"type": "number", "title": "Normal module (mm)", "minimum": 0.1, "maximum": 50, "default": 2},
@@ -51,7 +56,7 @@
             "relief_length": {"type": "number", "title": "Relief length (fraction of the addendum)", "minimum": 0, "maximum": 1, "default": 0.5, "x-solidcraft-visible-when": {"not": {"field": "tip_relief", "eq": 0}}},
             "backlash": {"type": "number", "title": "Normal backlash (mm)", "minimum": 0, "default": 0, "x-solidcraft-section": "Options"},
             "plane": {"type": "string", "title": "Plane", "enum": ["XY", "XZ", "YZ"], "default": "XY"},
-            "flank_points": {"type": "integer", "title": "Points per flank", "minimum": 2, "maximum": 40, "default": 8}
+            "flank_points": {"type": "integer", "title": "Points per flank (0 = automatic)", "minimum": 0, "maximum": 40, "default": 0}
           }
         }
       },
@@ -59,7 +64,7 @@
         "name": "herringbone", "effect": "edit", "job": true,
         "slots": [{"kind": "menu", "name": "Herringbone gear"}, {"kind": "ribbon", "name": "Herringbone"}],
         "input_schema": {
-          "type": "object", "x-solidcraft-icon": "icons/herringbone.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible",
+          "type": "object", "x-solidcraft-icon": "icons/herringbone.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible", "additionalProperties": {"type": "string", "pattern": "^[0-9]+$", "description": "Edit gear's record of the gear being changed (op)"},
           "properties": {
             "teeth": {"type": "integer", "title": "Teeth", "minimum": 6, "maximum": 150, "default": 20},
             "module": {"type": "number", "title": "Normal module (mm)", "minimum": 0.1, "maximum": 50, "default": 2},
@@ -74,7 +79,7 @@
             "relief_length": {"type": "number", "title": "Relief length (fraction of the addendum)", "minimum": 0, "maximum": 1, "default": 0.5, "x-solidcraft-visible-when": {"not": {"field": "tip_relief", "eq": 0}}},
             "backlash": {"type": "number", "title": "Normal backlash (mm)", "minimum": 0, "default": 0, "x-solidcraft-section": "Options"},
             "plane": {"type": "string", "title": "Plane", "enum": ["XY", "XZ", "YZ"], "default": "XY"},
-            "flank_points": {"type": "integer", "title": "Points per flank", "minimum": 2, "maximum": 40, "default": 8}
+            "flank_points": {"type": "integer", "title": "Points per flank (0 = automatic)", "minimum": 0, "maximum": 40, "default": 0}
           }
         }
       },
@@ -82,7 +87,7 @@
         "name": "bevel", "effect": "edit",
         "slots": [{"kind": "menu", "name": "Bevel gear"}, {"kind": "ribbon", "name": "Bevel"}],
         "input_schema": {
-          "type": "object", "x-solidcraft-icon": "icons/bevel.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible",
+          "type": "object", "x-solidcraft-icon": "icons/bevel.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible", "additionalProperties": {"type": "string", "pattern": "^[0-9]+$", "description": "Edit gear's record of the gear being changed (op)"},
           "properties": {
             "teeth": {"type": "integer", "title": "Teeth", "minimum": 6, "maximum": 150, "default": 20},
             "mate_teeth": {"type": "integer", "title": "Mating gear's teeth", "minimum": 6, "maximum": 150, "default": 20},
@@ -92,7 +97,7 @@
             "bore": {"type": "number", "title": "Bore diameter (mm, 0 = none)", "minimum": 0, "default": 0},
             "backlash": {"type": "number", "title": "Backlash (mm)", "minimum": 0, "default": 0, "x-solidcraft-section": "Options"},
             "plane": {"type": "string", "title": "Plane", "enum": ["XY", "XZ", "YZ"], "default": "XY"},
-            "flank_points": {"type": "integer", "title": "Points per flank", "minimum": 2, "maximum": 40, "default": 8}
+            "flank_points": {"type": "integer", "title": "Points per flank (0 = automatic)", "minimum": 0, "maximum": 40, "default": 0}
           }
         }
       },
@@ -100,7 +105,7 @@
         "name": "worm", "effect": "edit", "job": true,
         "slots": [{"kind": "menu", "name": "Worm"}, {"kind": "ribbon", "name": "Worm"}],
         "input_schema": {
-          "type": "object", "x-solidcraft-icon": "icons/worm.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible",
+          "type": "object", "x-solidcraft-icon": "icons/worm.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible", "additionalProperties": {"type": "string", "pattern": "^[0-9]+$", "description": "Edit gear's record of the gear being changed (op)"},
           "properties": {
             "module": {"type": "number", "title": "Axial module (mm)", "minimum": 0.1, "maximum": 50, "default": 2},
             "starts": {"type": "integer", "title": "Thread starts", "minimum": 1, "maximum": 6, "default": 1},
@@ -118,7 +123,7 @@
         "name": "worm-wheel", "effect": "edit",
         "slots": [{"kind": "menu", "name": "Worm wheel"}, {"kind": "ribbon", "name": "Worm wheel"}],
         "input_schema": {
-          "type": "object", "x-solidcraft-icon": "icons/worm-wheel.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible",
+          "type": "object", "x-solidcraft-icon": "icons/worm-wheel.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible", "additionalProperties": {"type": "string", "pattern": "^[0-9]+$", "description": "Edit gear's record of the gear being changed (op)"},
           "properties": {
             "teeth": {"type": "integer", "title": "Teeth", "minimum": 6, "maximum": 150, "default": 30},
             "module": {"type": "number", "title": "Axial module (mm)", "minimum": 0.1, "maximum": 50, "default": 2},
@@ -130,7 +135,7 @@
             "bore": {"type": "number", "title": "Bore diameter (mm, 0 = none)", "minimum": 0, "default": 0},
             "backlash": {"type": "number", "title": "Backlash (mm)", "minimum": 0, "default": 0, "x-solidcraft-section": "Options"},
             "plane": {"type": "string", "title": "Plane", "enum": ["XY", "XZ", "YZ"], "default": "XY"},
-            "flank_points": {"type": "integer", "title": "Points per flank", "minimum": 2, "maximum": 40, "default": 8}
+            "flank_points": {"type": "integer", "title": "Points per flank (0 = automatic)", "minimum": 0, "maximum": 40, "default": 0}
           }
         }
       },
@@ -138,7 +143,7 @@
         "name": "rack", "effect": "edit",
         "slots": [{"kind": "menu", "name": "Rack and pinion"}, {"kind": "ribbon", "name": "Rack"}],
         "input_schema": {
-          "type": "object", "x-solidcraft-icon": "icons/rack.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible",
+          "type": "object", "x-solidcraft-icon": "icons/rack.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible", "additionalProperties": {"type": "string", "pattern": "^[0-9]+$", "description": "Edit gear's record of the gear being changed (op)"},
           "properties": {
             "teeth": {"type": "integer", "title": "Rack teeth", "minimum": 1, "maximum": 500, "default": 20},
             "module": {"type": "number", "title": "Module (mm)", "minimum": 0.1, "maximum": 50, "default": 2},
@@ -153,7 +158,7 @@
             "relief_length": {"type": "number", "title": "Relief length (fraction of the addendum)", "minimum": 0, "maximum": 1, "default": 0.5, "x-solidcraft-visible-when": {"all": [{"not": {"field": "pinion_teeth", "eq": 0}}, {"not": {"field": "tip_relief", "eq": 0}}]}},
             "backlash": {"type": "number", "title": "Backlash (mm)", "minimum": 0, "default": 0, "x-solidcraft-section": "Options"},
             "plane": {"type": "string", "title": "Plane", "enum": ["XY", "XZ", "YZ"], "default": "XY"},
-            "flank_points": {"type": "integer", "title": "Points per flank", "minimum": 2, "maximum": 40, "default": 8}
+            "flank_points": {"type": "integer", "title": "Points per flank (0 = automatic)", "minimum": 0, "maximum": 40, "default": 0}
           }
         }
       },
@@ -161,7 +166,7 @@
         "name": "hypoid", "effect": "edit", "job": true,
         "slots": [{"kind": "menu", "name": "Hypoid gear"}, {"kind": "ribbon", "name": "Hypoid"}],
         "input_schema": {
-          "type": "object", "x-solidcraft-icon": "icons/hypoid.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible",
+          "type": "object", "x-solidcraft-icon": "icons/hypoid.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible", "additionalProperties": {"type": "string", "pattern": "^[0-9]+$", "description": "Edit gear's record of the gear being changed (op)"},
           "properties": {
             "member": {"type": "string", "title": "Member", "default": "gear", "oneOf": [{"const": "gear", "title": "Ring gear"}, {"const": "pinion", "title": "Pinion"}]},
             "gear_teeth": {"type": "integer", "title": "Gear teeth", "minimum": 6, "maximum": 150, "default": 37},
@@ -175,7 +180,7 @@
             "bore": {"type": "number", "title": "Bore diameter (mm, 0 = none)", "minimum": 0, "default": 0},
             "backlash": {"type": "number", "title": "Normal backlash (mm)", "minimum": 0, "default": 0, "x-solidcraft-section": "Options"},
             "plane": {"type": "string", "title": "Plane", "enum": ["XY", "XZ", "YZ"], "default": "XY"},
-            "flank_points": {"type": "integer", "title": "Points per flank", "minimum": 2, "maximum": 40, "default": 8}
+            "flank_points": {"type": "integer", "title": "Points per flank (0 = automatic)", "minimum": 0, "maximum": 40, "default": 0}
           }
         }
       },
@@ -183,7 +188,7 @@
         "name": "internal", "effect": "edit",
         "slots": [{"kind": "menu", "name": "Internal gear"}, {"kind": "ribbon", "name": "Internal"}],
         "input_schema": {
-          "type": "object", "x-solidcraft-icon": "icons/internal.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible",
+          "type": "object", "x-solidcraft-icon": "icons/internal.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible", "additionalProperties": {"type": "string", "pattern": "^[0-9]+$", "description": "Edit gear's record of the gear being changed (op)"},
           "properties": {
             "teeth": {"type": "integer", "title": "Teeth", "minimum": 12, "maximum": 300, "default": 60},
             "module": {"type": "number", "title": "Module (mm)", "minimum": 0.1, "maximum": 50, "default": 2},
@@ -193,7 +198,7 @@
             "pinion_teeth": {"type": "integer", "title": "Pinion teeth to check (0 = skip)", "minimum": 0, "maximum": 300, "default": 0},
             "backlash": {"type": "number", "title": "Backlash (mm)", "minimum": 0, "default": 0, "x-solidcraft-section": "Options"},
             "plane": {"type": "string", "title": "Plane", "enum": ["XY", "XZ", "YZ"], "default": "XY"},
-            "flank_points": {"type": "integer", "title": "Points per flank", "minimum": 2, "maximum": 40, "default": 8}
+            "flank_points": {"type": "integer", "title": "Points per flank (0 = automatic)", "minimum": 0, "maximum": 40, "default": 0}
           }
         }
       },
@@ -201,7 +206,7 @@
         "name": "planetary", "effect": "edit",
         "slots": [{"kind": "menu", "name": "Planetary gear set"}, {"kind": "ribbon", "name": "Planetary"}],
         "input_schema": {
-          "type": "object", "x-solidcraft-icon": "icons/planetary.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible",
+          "type": "object", "x-solidcraft-icon": "icons/planetary.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible", "additionalProperties": {"type": "string", "pattern": "^[0-9]+$", "description": "Edit gear's record of the gear being changed (op)"},
           "properties": {
             "sun_teeth": {"type": "integer", "title": "Sun teeth", "minimum": 6, "maximum": 150, "default": 12},
             "planet_teeth": {"type": "integer", "title": "Planet teeth", "minimum": 6, "maximum": 150, "default": 18},
@@ -217,7 +222,7 @@
             "relief_length": {"type": "number", "title": "Relief length (fraction of the addendum)", "minimum": 0, "maximum": 1, "default": 0.5, "x-solidcraft-visible-when": {"not": {"field": "tip_relief", "eq": 0}}},
             "backlash": {"type": "number", "title": "Backlash (mm)", "minimum": 0, "default": 0, "x-solidcraft-section": "Options"},
             "plane": {"type": "string", "title": "Plane", "enum": ["XY", "XZ", "YZ"], "default": "XY"},
-            "flank_points": {"type": "integer", "title": "Points per flank", "minimum": 2, "maximum": 40, "default": 8}
+            "flank_points": {"type": "integer", "title": "Points per flank (0 = automatic)", "minimum": 0, "maximum": 40, "default": 0}
           }
         }
       },
@@ -225,7 +230,7 @@
         "name": "cycloidal", "effect": "edit",
         "slots": [{"kind": "menu", "name": "Cycloidal gear"}, {"kind": "ribbon", "name": "Cycloidal"}],
         "input_schema": {
-          "type": "object", "x-solidcraft-icon": "icons/cycloidal.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible",
+          "type": "object", "x-solidcraft-icon": "icons/cycloidal.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible", "additionalProperties": {"type": "string", "pattern": "^[0-9]+$", "description": "Edit gear's record of the gear being changed (op)"},
           "properties": {
             "teeth": {"type": "integer", "title": "Teeth", "minimum": 6, "maximum": 300, "default": 60},
             "mate_teeth": {"type": "integer", "title": "Mating gear's teeth", "minimum": 6, "maximum": 300, "default": 10},
@@ -236,7 +241,7 @@
             "mate_bore": {"type": "number", "title": "Mate bore (mm, 0 = none)", "minimum": 0, "default": 0, "x-solidcraft-visible-when": {"field": "build", "eq": "both"}},
             "backlash": {"type": "number", "title": "Backlash (mm)", "minimum": 0, "default": 0, "x-solidcraft-section": "Options"},
             "plane": {"type": "string", "title": "Plane", "enum": ["XY", "XZ", "YZ"], "default": "XY"},
-            "flank_points": {"type": "integer", "title": "Points per flank", "minimum": 2, "maximum": 40, "default": 12}
+            "flank_points": {"type": "integer", "title": "Points per flank (0 = automatic)", "minimum": 0, "maximum": 40, "default": 0}
           }
         }
       },
@@ -244,7 +249,7 @@
         "name": "cycloidal-drive", "effect": "edit",
         "slots": [{"kind": "menu", "name": "Cycloidal drive"}, {"kind": "ribbon", "name": "Cyclo drive"}],
         "input_schema": {
-          "type": "object", "x-solidcraft-icon": "icons/cycloidal-drive.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible",
+          "type": "object", "x-solidcraft-icon": "icons/cycloidal-drive.svg", "x-solidcraft-field-order": "declared", "x-solidcraft-sections": "collapsible", "additionalProperties": {"type": "string", "pattern": "^[0-9]+$", "description": "Edit gear's record of the gear being changed (op)"},
           "properties": {
             "pins": {"type": "integer", "title": "Pins (ratio = pins − 1)", "minimum": 4, "maximum": 60, "default": 12},
             "pin_circle_diameter": {"type": "number", "title": "Pin circle diameter (mm)", "minimum": 10, "default": 60},
@@ -256,9 +261,20 @@
             "output_holes": {"type": "integer", "title": "Output holes in the disc (0 = none)", "minimum": 0, "maximum": 24, "default": 0, "x-solidcraft-section": "Output holes"},
             "output_pin_diameter": {"type": "number", "title": "Output pin diameter (mm)", "exclusiveMinimum": 0, "default": 5, "x-solidcraft-visible-when": {"not": {"field": "output_holes", "eq": 0}}},
             "output_circle_diameter": {"type": "number", "title": "Output hole circle diameter (mm)", "exclusiveMinimum": 0, "x-solidcraft-visible-when": {"not": {"field": "output_holes", "eq": 0}}},
-            "lobe_points": {"type": "integer", "title": "Points per lobe", "minimum": 8, "maximum": 200, "default": 60, "x-solidcraft-section": "Options"},
+            "lobe_points": {"type": "integer", "title": "Points per lobe (0 = automatic)", "minimum": 0, "maximum": 200, "default": 0, "x-solidcraft-section": "Options"},
             "plane": {"type": "string", "title": "Plane", "enum": ["XY", "XZ", "YZ"], "default": "XY"}
           }
+        }
+      },
+      {
+        "name": "edit", "effect": "read",
+        "slots": [{"kind": "menu", "name": "Edit gear"}, {"kind": "ribbon", "name": "Edit gear"}],
+        "input_schema": {
+          "type": "object", "x-solidcraft-icon": "icons/edit.svg",
+          "properties": {
+            "gear": {"type": "array", "title": "Gear", "description": "The gear to change: pick its body or one of its faces", "minItems": 1, "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["body", "face"]}}
+          },
+          "required": ["gear"]
         }
       }
     ]

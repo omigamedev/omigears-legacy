@@ -1,0 +1,16 @@
+{
+  "entry": "edit",
+  "description": "Edit gear finds the picked spur's record and asks for the spur's form; outside the app SolidCraft answers that the form needs it",
+  "params": {
+    "gear": [
+      {
+        "type": "body",
+        "name": "Spur gear z20 m2"
+      }
+    ]
+  },
+  "design": "recorded-spur.sc",
+  "expect": {
+    "error": "interactive_required"
+  }
+}

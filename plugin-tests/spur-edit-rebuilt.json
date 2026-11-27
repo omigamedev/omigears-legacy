@@ -1,0 +1,24 @@
+{
+  "entry": "spur",
+  "description": "The recorded spur crowned: seven sections and a loft in place of its sketch and extrude, one body, as much as a fresh crowned spur",
+  "params": {
+    "crowning": 0.1,
+    "op": "1"
+  },
+  "design": "recorded-spur.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "edited": "rebuilt",
+        "record": "1"
+      }
+    },
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 12190.76
+      }
+    },
+    "tolerance": 0.001
+  }
+}

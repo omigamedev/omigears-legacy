@@ -5,9 +5,11 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 /// Offers the commands the manifest lists and records every call. It answers `{"ok": true}`,
-/// with no sketch ids or body names, so the plugin falls back to the names it asked for.
+/// with no sketch ids or body names, so the plugin falls back to the names it asked for. Given a
+/// `record`, `storage.get` holds it as record 1, so a run with `"op": "1"` plans the edit and then,
+/// finding none of the record's features in the design, builds the gear: two builds, as an edit's.
 #[derive(Default)]
-struct Recorder { commands: Vec<String>, calls: Vec<(String, Value)>, log: Vec<String>, committed: bool, rolled_back: bool }
+struct Recorder { commands: Vec<String>, calls: Vec<(String, Value)>, log: Vec<String>, committed: bool, rolled_back: bool, record: Option<Value> }
 
 impl PluginHost for Recorder {
     fn command_catalog(&self) -> Vec<CommandSchema> {
@@ -19,7 +21,13 @@ impl PluginHost for Recorder {
             })
             .collect()
     }
-    fn run_command(&mut self, name: &str, args: &Value) -> Result<Value> { self.calls.push((name.into(), args.clone())); Ok(json!({"ok": true})) }
+    fn run_command(&mut self, name: &str, args: &Value) -> Result<Value> {
+        self.calls.push((name.into(), args.clone()));
+        Ok(match (name, &self.record) {
+            ("storage.get", Some(record)) => json!({"document": {"records": {"1": record}}, "read_only": false}),
+            _ => json!({"ok": true}),
+        })
+    }
     fn begin_transaction(&mut self) -> Result<()> { Ok(()) }
     fn commit_transaction(&mut self) -> Result<()> { self.committed = true; Ok(()) }
     fn rollback_transaction(&mut self) -> Result<()> { self.rolled_back = true; Ok(()) }
@@ -73,11 +81,35 @@ fn main() {
         ("cycloidal-drive", "max: 60 pins, 200 points per lobe", json!({"pins": 60, "pin_circle_diameter": 600, "pin_diameter": 10, "eccentricity": 2, "lobe_points": 200})),
         ("planetary", "max: 10 planets of 60 round a 150-tooth sun, 40 points", json!({"sun_teeth": 150, "planet_teeth": 60, "planets": 10, "flank_points": 40})),
         ("rack", "max: 500 teeth and a 150-tooth pinion, 40 points", json!({"teeth": 500, "pinion_teeth": 150, "flank_points": 40})),
+        // The same with Automatic points (the default), which draws each outline several times
+        // to choose; and small gears, for which it tries the most points.
+        ("spur", "max auto: 150 teeth, crowned, filleted, relieved", json!({"teeth": 150, "crowning": 0.2, "root_fillet": 0.38, "tip_relief": 0.2, "module": 2})),
+        ("internal", "max auto: 300 teeth", json!({"teeth": 300, "module": 1})),
+        ("cycloidal", "max auto: 300:300", json!({"teeth": 300, "mate_teeth": 300})),
+        ("cycloidal-drive", "max auto: 60 pins", json!({"pins": 60, "pin_circle_diameter": 600, "pin_diameter": 10, "eccentricity": 2})),
+        ("planetary", "max auto: 10 planets of 60 round a 150-tooth sun", json!({"sun_teeth": 150, "planet_teeth": 60, "planets": 10})),
+        ("rack", "max auto: 500 teeth and a 150-tooth pinion", json!({"teeth": 500, "pinion_teeth": 150})),
+        ("spur", "auto: 6 teeth", json!({"teeth": 6})),
+        ("cycloidal", "auto: 6:6", json!({"teeth": 6, "mate_teeth": 6})),
+        ("cycloidal-drive", "auto: 4 pins", json!({"pins": 4, "eccentricity": 1})),
     ];
-    for (entry, label, params) in cases {
+    // Edits of the largest gears: the run plans the edit, then builds (see Recorder).
+    let record = |entry: &str| json!({"entry": entry, "params": {}, "steps": [{"sketch": 1}, {"command": "solid.extrude", "feature": 2}]});
+    let edits = [
+        ("spur", "edit max auto: 150 teeth, crowned, filleted, relieved", json!({"teeth": 150, "crowning": 0.2, "root_fillet": 0.38, "tip_relief": 0.2, "module": 2, "op": "1"})),
+        ("internal", "edit max auto: 300 teeth", json!({"teeth": 300, "module": 1, "op": "1"})),
+        ("cycloidal", "edit max: 300:300, 40 points", json!({"teeth": 300, "mate_teeth": 300, "flank_points": 40, "op": "1"})),
+        ("cycloidal-drive", "edit max: 60 pins, 200 points per lobe", json!({"pins": 60, "pin_circle_diameter": 600, "pin_diameter": 10, "eccentricity": 2, "lobe_points": 200, "op": "1"})),
+        ("planetary", "edit max: 10 planets of 60 round a 150-tooth sun, 40 points", json!({"sun_teeth": 150, "planet_teeth": 60, "planets": 10, "flank_points": 40, "op": "1"})),
+        ("rack", "edit max: 500 teeth and a 150-tooth pinion, 40 points", json!({"teeth": 500, "pinion_teeth": 150, "flank_points": 40, "op": "1"})),
+    ];
+    let runs = cases.into_iter().map(|(e, l, p)| (e, l, p, None)).chain(edits.into_iter().map(|(e, l, p)| (e, l, p, Some(record(e)))));
+    for (entry, label, params, record) in runs {
         let label = format!("{entry} {label}");
-        let host = Recorder { commands: commands.clone(), ..Recorder::default() };
+        let host = Recorder { commands: commands.clone(), record, ..Recorder::default() };
+        let start = std::time::Instant::now();
         let (host, result) = craft_plugin_wasm::run(host, &manifest, &wasm, entry, &params);
+        let seconds = start.elapsed().as_secs_f64();
         let mut summary: Vec<String> = host.calls.iter().map(|(c, a)| match a.get("points") {
             Some(p) => format!("{c}({} pts)", p.as_array().map_or(0, |v| v.len())),
             None if c == "solid.loft" => format!("{c}({} sections)", a["sections"].as_array().map_or(0, |v| v.len())),
@@ -87,12 +119,12 @@ fn main() {
             None => c.clone(),
         }).collect();
         let largest = host.calls.iter().map(|(_, a)| a.to_string().len()).max().unwrap_or(0);
-        println!("== {label}: committed={} rolled_back={} largest call {} KiB", host.committed, host.rolled_back, largest / 1024);
+        println!("== {label}: committed={} rolled_back={} largest call {} KiB, {seconds:.2} s", host.committed, host.rolled_back, largest / 1024);
         summary.dedup();
         println!("   calls ({}): {}", host.calls.len(), summary.join(" -> "));
         match result {
             Ok(v) => {
-                let keep = ["body", "bodies", "ratio_ring_fixed", "ratio", "tip_diameter_mm", "crowning_mm", "warnings", "pitch_diameter_mm", "twist_deg", "twist_each_half_deg", "pitch_angle_deg", "apex_distance_mm", "lead_mm", "turns", "centre_distance_mm", "helix_angle_deg", "hand", "offset_angle_deg"];
+                let keep = ["record", "edited", "flank_points", "lobe_points", "profile_points", "body", "bodies", "ratio_ring_fixed", "ratio", "tip_diameter_mm", "crowning_mm", "warnings", "pitch_diameter_mm", "twist_deg", "twist_each_half_deg", "pitch_angle_deg", "apex_distance_mm", "lead_mm", "turns", "centre_distance_mm", "helix_angle_deg", "hand", "offset_angle_deg"];
                 let short: serde_json::Map<String, Value> = v.as_object().unwrap().iter().filter(|(k, _)| keep.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
                 println!("   result: {}", Value::Object(short));
             }

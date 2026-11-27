@@ -3,6 +3,7 @@
 //! drives. Each entry computes a tooth profile and builds it with native sketches, extrudes,
 //! sweeps, lofts and coils, so the result is an ordinary editable feature.
 
+pub mod edit;
 pub mod gear;
 
 use gear::{BevelGear, CycloidalDrive, CycloidalGear, Hypoid, InternalGear, Mods, Planetary, Rack, SpurGear, Worm};
@@ -22,6 +23,8 @@ pub trait Host {
     fn run(&mut self, command: &str, args: Value) -> Result<Value, Failure>;
     fn progress(&mut self, fraction: f32, message: &str);
     fn cancelled(&mut self) -> bool;
+    /// Asks SolidCraft to open `entry`'s form filled with `params` once this run succeeds.
+    fn open_form(&mut self, entry: &str, params: &Value) -> Result<(), Failure>;
 }
 
 fn num(params: &Value, key: &'static str, default: f64) -> Result<f64, Failure> {
@@ -138,8 +141,26 @@ fn common(params: &Value) -> Result<Common, Failure> {
         plane,
         bore: num(params, "bore", 0.0)?,
         backlash: num(params, "backlash", 0.0)?,
-        flank_points: int(params, "flank_points", 8)?,
+        flank_points: asked_points(params, "flank_points", 2, 40)?,
     })
+}
+
+/// Points per flank (or lobe) as asked: 0 is Automatic, the default.
+fn asked_points(params: &Value, key: &'static str, min: u32, max: u32) -> Result<u32, Failure> {
+    match int(params, key, 0)? {
+        n if n == 0 || (min..=max).contains(&n) => Ok(n),
+        _ => Err(Failure::Input(key, format!("must be 0 (automatic) or {min} to {max}"))),
+    }
+}
+
+/// The points per flank to draw: `asked`, or with Automatic (0) the fewest that keep each flank of
+/// `outline` within 1% of the module of its true curve ([`gear::auto_points`]).
+fn points(asked: u32, module: f64, teeth: u32, outline: impl Fn(u32) -> Result<Vec<[f64; 2]>, (&'static str, String)>) -> u32 {
+    if asked != 0 {
+        asked
+    } else {
+        gear::auto_points(module, teeth, 40, (3, 40), 8, outline)
+    }
 }
 
 fn length(params: &Value, key: &'static str, default: f64) -> Result<f64, Failure> {
@@ -372,15 +393,17 @@ fn mods(params: &Value) -> Result<Mods, Failure> {
 }
 
 fn cylindrical_gear(params: &Value, c: &Common, helix_angle: f64) -> Result<SpurGear, Failure> {
-    Ok(SpurGear {
+    let mut g = SpurGear {
         teeth: int(params, "teeth", 20)?,
         module: num(params, "module", 2.0)?,
         pressure_angle: num(params, "pressure_angle", 20.0)?,
         helix_angle,
         backlash: c.backlash,
-        flank_points: c.flank_points,
+        flank_points: 8,
         mods: mods(params)?,
-    })
+    };
+    g.flank_points = points(c.flank_points, g.module, g.teeth, |n| SpurGear { flank_points: n, ..g.clone() }.profile());
+    Ok(g)
 }
 
 fn helix(params: &Value) -> Result<f64, Failure> {
@@ -398,6 +421,7 @@ fn describe(g: &SpurGear) -> Value {
     let undercut = f64::from(g.teeth) < g.min_teeth_without_undercut();
     let mut out = json!({
         "teeth": g.teeth,
+        "flank_points": g.flank_points,
         "module_mm": g.module,
         "pressure_angle_deg": g.pressure_angle,
         "pitch_diameter_mm": 2.0 * c.pitch,
@@ -467,7 +491,8 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
             let (g, right, extra) = if kind == Kind::WormWheel {
                 let w = worm(params, &c)?;
                 let right = hand(params)?;
-                let g = w.wheel(int(params, "teeth", 30)?);
+                let mut g = w.wheel(int(params, "teeth", 30)?);
+                g.flank_points = points(c.flank_points, g.module, g.teeth, |n| SpurGear { flank_points: n, ..g.clone() }.profile());
                 let wc = w.circles();
                 let centre = wc.pitch + g.circles().pitch;
                 let ratio = f64::from(g.teeth) / f64::from(w.starts);
@@ -506,7 +531,7 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
                 .map_err(profile_err)?;
             check_bore(c.bore, g.circles().root)?;
             let hole = c.bore > 0.0;
-            ring_fits("flank_points", c.flank_points, 2, "fewer teeth", |p| if hole { segments(SpurGear { flank_points: p, ..g.clone() }.profile()) } else { 0 })?;
+            ring_fits("flank_points", g.flank_points, 2, "fewer teeth", |p| if hole { segments(SpurGear { flank_points: p, ..g.clone() }.profile()) } else { 0 })?;
             let stem = match kind {
                 Kind::Spur => format!("Spur gear z{} m{}", g.teeth, g.module),
                 Kind::Helical => format!("Helical gear z{} m{} {}{}", g.teeth, g.module, hand_tag(right), g.helix_angle),
@@ -558,7 +583,7 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
             let pts = g.profile().map_err(profile_err)?;
             check_bore(c.bore, g.circles().root)?;
             let hole = c.bore > 0.0;
-            ring_fits("flank_points", c.flank_points, 2, "fewer teeth", |p| if hole { segments(SpurGear { flank_points: p, ..g.clone() }.profile()) } else { 0 })?;
+            ring_fits("flank_points", g.flank_points, 2, "fewer teeth", |p| if hole { segments(SpurGear { flank_points: p, ..g.clone() }.profile()) } else { 0 })?;
             let half = thickness / 2.0;
             // Both halves start from the same profile at mid-width and sweep outwards. Equal
             // twists about their own directions of travel would make one helix; opposite twists
@@ -591,15 +616,16 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
             Ok(out)
         }
         Kind::Bevel => {
-            let b = BevelGear {
+            let mut b = BevelGear {
                 teeth: int(params, "teeth", 20)?,
                 mate_teeth: int(params, "mate_teeth", 20)?,
                 module: num(params, "module", 2.0)?,
                 pressure_angle: num(params, "pressure_angle", 20.0)?,
                 backlash: c.backlash,
-                flank_points: c.flank_points,
+                flank_points: 8,
                 face_width: num(params, "face_width", 0.0)?,
             };
+            b.flank_points = points(c.flank_points, b.module, b.teeth, |n| BevelGear { flank_points: n, ..b.clone() }.profile());
             let pts = cone_profile(&c, &b)?;
             let stem = format!("Bevel gear z{}:{} m{}", b.teeth, b.mate_teeth, b.module);
             let mut run = Run::start(host, std::slice::from_ref(&stem))?;
@@ -639,14 +665,15 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
             let rack_pts = r.profile().map_err(profile_err)?;
             // The pinion is checked before any command runs too.
             let pinion = if pinion_teeth > 0 {
-                let g = r.pinion_with(pinion_teeth, c.flank_points, mods(params)?);
+                let mut g = r.pinion_with(pinion_teeth, 8, mods(params)?);
+                g.flank_points = points(c.flank_points, g.module, g.teeth, |n| SpurGear { flank_points: n, ..g.clone() }.profile());
                 let (pts, centre) = r.pinion_in_mesh(&g, r.teeth / 2).map_err(|(field, why)| match field {
                     "teeth" => Failure::Input("pinion_teeth", format!("{why} (0 builds the rack alone)")),
                     _ => Failure::Input(field, why),
                 })?;
                 let bore = num(params, "pinion_bore", 0.0)?;
                 check_bore(bore, g.circles().root).map_err(as_field("pinion_bore"))?;
-                ring_fits("flank_points", c.flank_points, 2, "fewer pinion teeth", |p| if bore > 0.0 { segments(SpurGear { flank_points: p, ..g.clone() }.profile()) } else { 0 })?;
+                ring_fits("flank_points", g.flank_points, 2, "fewer pinion teeth", |p| if bore > 0.0 { segments(SpurGear { flank_points: p, ..g.clone() }.profile()) } else { 0 })?;
                 Some((g, pts, centre, bore))
             } else {
                 None
@@ -693,7 +720,7 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
                 spiral_angle: num(params, "spiral_angle", 30.0)?,
                 offset: num(params, "offset", 8.0)?,
                 backlash: c.backlash,
-                flank_points: c.flank_points,
+                flank_points: 8,
                 face_width: num(params, "face_width", 0.0)?,
             };
             let build_pinion = match params.get("member").and_then(Value::as_str).unwrap_or("gear") {
@@ -707,7 +734,11 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
                 "left" => false,
                 _ => return Err(Failure::Input("hand", "must be right or left".into())),
             };
-            let (gear, pinion) = h.members().map_err(profile_err)?;
+            let (mut gear, mut pinion) = h.members().map_err(profile_err)?;
+            for m in [&mut gear, &mut pinion] {
+                let n = points(c.flank_points, m.bevel.module, m.bevel.teeth, |k| BevelGear { flank_points: k, ..m.bevel.clone() }.profile());
+                m.bevel.flank_points = n;
+            }
             let (m, right) = if build_pinion { (&pinion, pinion_right) } else { (&gear, !pinion_right) };
             let twist = m.twist.to_degrees() * if right { 1.0 } else { -1.0 };
             let pts = cone_profile(&c, &m.bevel)?;
@@ -755,18 +786,19 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
         }
         Kind::Internal => {
             let module = num(params, "module", 2.0)?;
-            let g = InternalGear {
+            let mut g = InternalGear {
                 teeth: int(params, "teeth", 60)?,
                 module,
                 pressure_angle: num(params, "pressure_angle", 20.0)?,
                 backlash: c.backlash,
-                flank_points: c.flank_points,
+                flank_points: 8,
                 rim: num(params, "rim", 3.0 * module)?,
             };
+            g.flank_points = points(c.flank_points, module, g.teeth, |n| InternalGear { flank_points: n, ..g.clone() }.profile(0.0));
             let thickness = length(params, "thickness", 10.0)?;
             let pinion_teeth = int(params, "pinion_teeth", 0)?;
             let pts = g.profile(0.0).map_err(profile_err)?;
-            ring_fits("flank_points", c.flank_points, 2, "fewer teeth", |p| segments(InternalGear { flank_points: p, ..g.clone() }.profile(0.0)))?;
+            ring_fits("flank_points", g.flank_points, 2, "fewer teeth", |p| segments(InternalGear { flank_points: p, ..g.clone() }.profile(0.0)))?;
             let gc = g.circles();
             let stem = format!("Internal gear z{} m{}", g.teeth, g.module);
             let mut run = Run::start(host, std::slice::from_ref(&stem))?;
@@ -800,16 +832,27 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
         }
         Kind::Planetary => {
             let module = num(params, "module", 2.0)?;
-            let p = Planetary {
+            let mut p = Planetary {
                 sun_teeth: int(params, "sun_teeth", 12)?,
                 planet_teeth: int(params, "planet_teeth", 18)?,
                 planets: int(params, "planets", 3)?,
                 module,
                 pressure_angle: num(params, "pressure_angle", 20.0)?,
                 backlash: c.backlash,
-                flank_points: c.flank_points,
+                flank_points: 8,
                 rim: num(params, "rim", 3.0 * module)?,
                 mods: Mods { shift: 0.0, ..mods(params)? },
+            };
+            // Automatic: enough points for the most curved of the sun, the planets and the ring.
+            p.flank_points = if c.flank_points != 0 {
+                c.flank_points
+            } else {
+                [p.sun_teeth, p.planet_teeth]
+                    .into_iter()
+                    .map(|z| points(0, module, z, |n| Planetary { flank_points: n, ..p.clone() }.spur(z).profile()))
+                    .chain([points(0, module, p.ring_teeth(), |n| Planetary { flank_points: n, ..p.clone() }.ring().profile(0.0))])
+                    .max()
+                    .unwrap_or(8)
             };
             let thickness = length(params, "thickness", 10.0)?;
             let ((sun, _), planets, (ring, _)) = p.layout().map_err(profile_err)?;
@@ -818,7 +861,7 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
             let planet_bore = num(params, "planet_bore", 0.0)?;
             check_bore(planet_bore, module * f64::from(p.planet_teeth) / 2.0 - 1.25 * module).map_err(as_field("planet_bore"))?;
             // The ring is always one; the sun and the planets when they have bores.
-            ring_fits("flank_points", c.flank_points, 2, "fewer teeth", |q| {
+            ring_fits("flank_points", p.flank_points, 2, "fewer teeth", |q| {
                 Planetary { flank_points: q, ..p.clone() }.layout().map_or(usize::MAX, |((s, _), pl, (r, _))| {
                     let planet = pl.first().map_or(0, |(v, _)| v.len());
                     r.len().max(if sun_bore > 0.0 { s.len() } else { 0 }).max(if planet_bore > 0.0 { planet } else { 0 })
@@ -865,12 +908,19 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
             }))
         }
         Kind::Cycloidal => {
-            let g = CycloidalGear {
+            let mut g = CycloidalGear {
                 teeth: int(params, "teeth", 60)?,
                 mate_teeth: int(params, "mate_teeth", 10)?,
                 module: num(params, "module", 1.0)?,
                 backlash: c.backlash,
-                flank_points: int(params, "flank_points", 12)?,
+                flank_points: 12,
+            };
+            // Automatic: enough points for the more curved of the gear and its mate.
+            g.flank_points = if c.flank_points != 0 {
+                c.flank_points
+            } else {
+                points(0, g.module, g.teeth, |n| CycloidalGear { flank_points: n, ..g.clone() }.profile())
+                    .max(points(0, g.module, g.mate_teeth, |n| CycloidalGear { flank_points: n, ..g.clone() }.mate().profile()))
             };
             let both = match params.get("build").and_then(Value::as_str).unwrap_or("both") {
                 "both" => true,
@@ -916,12 +966,17 @@ pub fn build(host: &mut dyn Host, kind: Kind, params: &Value) -> Result<Value, F
             }))
         }
         Kind::CycloidalDrive => {
-            let d = CycloidalDrive {
+            let mut d = CycloidalDrive {
                 pins: int(params, "pins", 12)?,
                 pin_circle: num(params, "pin_circle_diameter", 60.0)? / 2.0,
                 pin_radius: num(params, "pin_diameter", 6.0)? / 2.0,
                 eccentricity: num(params, "eccentricity", 1.5)?,
-                lobe_points: int(params, "lobe_points", 60)?,
+                lobe_points: 60,
+            };
+            // Automatic: the fewest points that keep each lobe within 1% of the eccentricity.
+            d.lobe_points = match asked_points(params, "lobe_points", 8, 200)? {
+                0 => gear::auto_points(d.eccentricity, d.pins.saturating_sub(1).max(1), 200, (8, 200), 60, |n| CycloidalDrive { lobe_points: n, ..d.clone() }.disc()),
+                asked => asked,
             };
             let thickness = length(params, "thickness", 8.0)?;
             let wall = length(params, "housing_wall", 5.0)?;
@@ -1106,7 +1161,8 @@ fn worm(params: &Value, c: &Common) -> Result<Worm, Failure> {
         diameter_factor: num(params, "diameter_factor", 10.0)?,
         pressure_angle: num(params, "pressure_angle", 20.0)?,
         backlash: c.backlash,
-        flank_points: c.flank_points,
+        // The worm's thread section is exact; a wheel made from it chooses its own points.
+        flank_points: 8,
     };
     w.validate().map_err(profile_err)?;
     Ok(w)
@@ -1130,18 +1186,30 @@ mod component {
 
     use super::{Failure, Host};
     use craft::plugin::types::{CommandFailure, FieldFailure, PluginError};
-    use craft::plugin::{commands, control, log};
+    use craft::plugin::{commands, control, forms, log};
     use serde_json::Value;
+
+    /// Commands whose replies the plugin never reads. A drawing or editing command's reply can
+    /// list thousands of ids: not worth parsing.
+    const UNREAD: [&str; 11] = [
+        "sketch.line",
+        "sketch.circle.center",
+        "sketch.finish",
+        "browser.visibility",
+        "sketch.replace",
+        "timeline.redefine",
+        "timeline.rename",
+        "body.rename",
+        "timeline.roll_to",
+        "timeline.roll_to_end",
+        "storage.patch",
+    ];
 
     struct Wasm;
     impl Host for Wasm {
         fn run(&mut self, command: &str, args: Value) -> Result<Value, Failure> {
             match commands::run(command, &args.to_string()) {
-                // The plugin reads sketch ids, the design's names and the bodies a feature made.
-                // A drawing command's reply can list thousands of new ids: not worth parsing.
-                Ok(_) if matches!(command, "sketch.line" | "sketch.circle.center" | "sketch.finish" | "browser.visibility") => {
-                    Ok(Value::Null)
-                }
+                Ok(_) if UNREAD.contains(&command) => Ok(Value::Null),
                 Ok(text) => Ok(serde_json::from_str(&text).unwrap_or(Value::Null)),
                 Err(e) => Err(Failure::Command(command.to_string(), format!("{e:?}"))),
             }
@@ -1152,18 +1220,18 @@ mod component {
         fn cancelled(&mut self) -> bool {
             control::cancelled()
         }
+        fn open_form(&mut self, entry: &str, params: &Value) -> Result<(), Failure> {
+            forms::open(entry, &params.to_string()).map_err(|e| Failure::Command("forms.open".into(), format!("{e:?}")))
+        }
     }
 
     struct Plugin;
     impl exports::craft::plugin::entry::Guest for Plugin {
         fn execute(entry: String, params: String) -> Result<String, PluginError> {
-            let Some(kind) = super::Kind::from_entry(&entry) else {
-                return Err(PluginError::InvalidInput(FieldFailure { field: "entry".into(), reason: format!("unknown entry {entry}") }));
-            };
             let params: Value = serde_json::from_str(&params).map_err(|e| {
                 PluginError::InvalidInput(FieldFailure { field: "params".into(), reason: e.to_string() })
             })?;
-            match super::build(&mut Wasm, kind, &params) {
+            match super::edit::execute(&mut Wasm, &entry, &params) {
                 Ok(v) => Ok(v.to_string()),
                 Err(Failure::Input(field, reason)) => {
                     Err(PluginError::InvalidInput(FieldFailure { field: field.into(), reason }))

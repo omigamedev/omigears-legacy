@@ -1,0 +1,24 @@
+{
+  "entry": "herringbone",
+  "description": "The recorded herringbone (20 deg) changed to 25 deg: its sketches, sweeps and join in place, as much as a fresh 25 deg herringbone",
+  "params": {
+    "helix_angle": 25,
+    "op": "1"
+  },
+  "design": "recorded-herringbone.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "edited": "in place",
+        "record": "1"
+      }
+    },
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 30011.3
+      }
+    },
+    "tolerance": 0.001
+  }
+}

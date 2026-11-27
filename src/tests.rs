@@ -70,6 +70,9 @@ impl Host for Fake {
     fn cancelled(&mut self) -> bool {
         false
     }
+    fn open_form(&mut self, _: &str, _: &Value) -> Result<(), Failure> {
+        Ok(())
+    }
 }
 
 #[test]
@@ -472,11 +475,15 @@ fn a_small_cycloid_disc_without_room_for_a_bore_is_still_built_without_one() {
 fn a_ring_too_fine_for_the_kernel_is_refused_with_the_number_that_fits() {
     // 300 teeth at 8 points per flank: 6000 segments inside the ring's outer circle.
     let mut h = Fake::default();
-    match build(&mut h, Kind::Internal, &json!({"teeth": 300, "module": 1})) {
+    match build(&mut h, Kind::Internal, &json!({"teeth": 300, "module": 1, "flank_points": 8})) {
         Err(Failure::Input("flank_points", why)) => assert!(why.contains("6000 segments") && why.contains("use 6 or fewer"), "{why}"),
         other => panic!("{other:?}"),
     }
     assert!(h.calls.is_empty());
+    // Automatic chooses few enough for so many flat flanks.
+    let mut h = Fake::default();
+    let auto = build(&mut h, Kind::Internal, &json!({"teeth": 300, "module": 1})).unwrap();
+    assert!(auto["profile_points"].as_u64().unwrap() <= 5000, "{auto}");
     // At the number it gives, the ring is built.
     let mut h = Fake::default();
     assert!(build(&mut h, Kind::Internal, &json!({"teeth": 300, "module": 1, "flank_points": 6})).is_ok());
