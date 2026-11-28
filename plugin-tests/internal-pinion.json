@@ -1,0 +1,17 @@
+{
+  "entry": "internal",
+  "description": "A ring with a 20-tooth pinion in mesh inside it",
+  "params": {
+    "pinion_teeth": 20,
+    "bore": 6
+  },
+  "expect": {
+    "model": {
+      "body_count": 2,
+      "total": {
+        "volume_mm3": 45583.57
+      }
+    },
+    "tolerance": 0.001
+  }
+}

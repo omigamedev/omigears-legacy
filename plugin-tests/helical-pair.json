@@ -1,0 +1,19 @@
+{
+  "entry": "helical",
+  "description": "A left-hand gear and its right-hand mate",
+  "params": {
+    "hand": "left",
+    "mate_teeth": 30,
+    "helix_angle": 30,
+    "thickness": 15
+  },
+  "expect": {
+    "model": {
+      "body_count": 2,
+      "total": {
+        "volume_mm3": 80477.8
+      }
+    },
+    "tolerance": 0.001
+  }
+}

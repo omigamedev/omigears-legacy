@@ -1,0 +1,20 @@
+{
+  "entry": "pulley",
+  "description": "HTD 5M, 24 teeth, no flanges, an 8 mm bore",
+  "params": {
+    "belt": "htd_5m",
+    "teeth": 24,
+    "belt_width": 15,
+    "flanges": "none",
+    "bore": 8
+  },
+  "expect": {
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 17481.09
+      }
+    },
+    "tolerance": 0.001
+  }
+}

@@ -1,18 +1,12 @@
 {
   "entry": "helical",
-  "description": "Left hand, 30 degrees, on YZ, with a bore",
-  "params": {
-    "hand": "left",
-    "plane": "YZ",
-    "helix_angle": 30,
-    "bore": 10,
-    "thickness": 20
-  },
+  "description": "Defaults: 20 teeth, 20 degree helix, right hand",
+  "params": {},
   "expect": {
     "model": {
       "body_count": 1,
       "total": {
-        "volume_mm3": 31385.257
+        "volume_mm3": 13872.29
       }
     },
     "tolerance": 0.001

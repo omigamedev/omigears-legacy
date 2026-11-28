@@ -1,6 +1,6 @@
 {
   "entry": "herringbone",
-  "description": "The recorded herringbone (20 mm) made 30 mm thick: its halves' sketches move to the new mid-plane, as much as a fresh 30 mm herringbone",
+  "description": "The recorded herringbone made 30 mm wide: its sketches move to the new mid-width",
   "params": {
     "thickness": 30,
     "op": "1"
@@ -16,7 +16,7 @@
     "model": {
       "body_count": 1,
       "total": {
-        "volume_mm3": 41794.617
+        "volume_mm3": 41616.86
       }
     },
     "tolerance": 0.001

@@ -1,17 +1,12 @@
 {
   "entry": "cycloidal-drive",
-  "description": "Disc bore and six output holes",
-  "params": {
-    "disc_bore": 10,
-    "output_holes": 6,
-    "output_pin_diameter": 4,
-    "output_circle_diameter": 34
-  },
+  "description": "Defaults: an 11-lobe disc in a 12-pin housing",
+  "params": {},
   "expect": {
     "model": {
       "body_count": 2,
       "total": {
-        "volume_mm3": 25604.333
+        "volume_mm3": 28013.42
       }
     },
     "tolerance": 0.001

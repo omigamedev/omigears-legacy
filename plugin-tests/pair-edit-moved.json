@@ -1,0 +1,24 @@
+{
+  "entry": "spur",
+  "description": "A pair the user moved (a quarter turn and 100 mm up): the mate changes to 40 teeth and stays in mesh where the pair is",
+  "params": {
+    "mate_teeth": 40,
+    "op": "1"
+  },
+  "design": "recorded-pair-moved.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "edited": "in place",
+        "record": "1"
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "total": {
+        "volume_mm3": 61890.58
+      }
+    },
+    "tolerance": 0.001
+  }
+}

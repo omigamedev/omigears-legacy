@@ -1,15 +1,12 @@
 {
   "entry": "planetary",
-  "description": "12/18/48 with three planets and bores",
-  "params": {
-    "sun_bore": 5,
-    "planet_bore": 4
-  },
+  "description": "Defaults: sun 12, three planets of 18 (placements of one component), ring 48",
+  "params": {},
   "expect": {
     "model": {
       "body_count": 5,
       "total": {
-        "volume_mm3": 61087.005
+        "volume_mm3": 61012.28
       }
     },
     "tolerance": 0.001

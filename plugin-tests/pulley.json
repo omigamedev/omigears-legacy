@@ -1,0 +1,14 @@
+{
+  "entry": "pulley",
+  "description": "Defaults: GT2 2 mm, 20 teeth, both flanges, the upper one sloped to print without support",
+  "params": {},
+  "expect": {
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 1276.666
+      }
+    },
+    "tolerance": 0.001
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "entry": "spur",
+  "description": "A hexagonal bore with a hub round it",
+  "params": {
+    "bore": 8,
+    "bore_shape": "hex",
+    "hub": 6
+  },
+  "expect": {
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 12472.42
+      }
+    },
+    "tolerance": 0.001
+  }
+}

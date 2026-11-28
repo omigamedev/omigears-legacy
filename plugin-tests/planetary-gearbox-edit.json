@@ -1,0 +1,24 @@
+{
+  "entry": "planetary-gearbox",
+  "description": "The recorded gearbox, its sun turned 100 degrees, given a second stage: the output stays the same component",
+  "params": {
+    "stages": 2,
+    "op": "1"
+  },
+  "design": "recorded-gearbox.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "edited": "rebuilt",
+        "record": "1"
+      }
+    },
+    "model": {
+      "body_count": 10,
+      "total": {
+        "volume_mm3": 86917.57
+      }
+    },
+    "tolerance": 0.001
+  }
+}

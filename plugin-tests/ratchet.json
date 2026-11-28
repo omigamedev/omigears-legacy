@@ -1,0 +1,14 @@
+{
+  "entry": "ratchet",
+  "description": "Defaults: 16 teeth and a pawl on its pivot",
+  "params": {},
+  "expect": {
+    "model": {
+      "body_count": 2,
+      "total": {
+        "volume_mm3": 10973.71
+      }
+    },
+    "tolerance": 0.001
+  }
+}

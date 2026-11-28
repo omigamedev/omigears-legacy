@@ -1,0 +1,19 @@
+{
+  "entry": "planetary-gearbox",
+  "description": "Two stages in one ring, 25:1, a D bore for a motor and a hexagonal output shaft",
+  "params": {
+    "stages": 2,
+    "bore": 5,
+    "bore_shape": "d",
+    "output_shape": "hex"
+  },
+  "expect": {
+    "model": {
+      "body_count": 10,
+      "total": {
+        "volume_mm3": 86833.43
+      }
+    },
+    "tolerance": 0.001
+  }
+}

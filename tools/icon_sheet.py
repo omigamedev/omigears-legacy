@@ -10,7 +10,8 @@ from pathlib import Path
 
 ICONS = Path(__file__).resolve().parent.parent / "icons"
 ORDER = ["gears", "spur", "helical", "herringbone", "bevel", "hypoid", "worm", "worm-wheel",
-         "internal", "planetary", "rack", "cycloidal", "cycloidal-drive", "edit", "hand-right", "hand-left"]
+         "internal", "planetary", "rack", "cycloidal", "cycloidal-drive", "edit", "hand-right", "hand-left",
+         "drives", "planetary-gearbox", "gear-train", "cycloidal-reducer", "pulley", "sprocket", "ratchet", "geneva"]
 # Role colours as SVGs name them (their light values) and as the dark theme shows them, from
 # SolidCraft's crates/look/icons/design/palette.toml.
 DARK = {"#34465b": "#1f2021", "#e2e8ef": "#8da3c3", "#b8c3cf": "#6d81a2", "#8e9faf": "#546782",

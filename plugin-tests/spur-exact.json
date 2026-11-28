@@ -1,0 +1,16 @@
+{
+  "entry": "spur",
+  "description": "Drawn at its nominal size: no backlash, no bore clearance",
+  "params": {
+    "fit": "exact"
+  },
+  "expect": {
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 12286.62
+      }
+    },
+    "tolerance": 0.001
+  }
+}

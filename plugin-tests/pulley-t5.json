@@ -1,0 +1,20 @@
+{
+  "entry": "pulley",
+  "description": "T5, 20 teeth, lower flange only, a hexagonal bore",
+  "params": {
+    "belt": "t5",
+    "belt_width": 10,
+    "flanges": "bottom",
+    "bore": 6,
+    "bore_shape": "hex"
+  },
+  "expect": {
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 8928.688
+      }
+    },
+    "tolerance": 0.001
+  }
+}

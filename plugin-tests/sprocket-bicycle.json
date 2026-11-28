@@ -1,0 +1,17 @@
+{
+  "entry": "sprocket",
+  "description": "A 32-tooth chainring for a 3/32 in bicycle chain",
+  "params": {
+    "chain": "bike_3_32",
+    "teeth": 32
+  },
+  "expect": {
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 25307.84
+      }
+    },
+    "tolerance": 0.001
+  }
+}

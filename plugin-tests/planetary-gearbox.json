@@ -1,0 +1,14 @@
+{
+  "entry": "planetary-gearbox",
+  "description": "Defaults: one stage, 5:1, ring housing, sun, three planets and the output carrier",
+  "params": {},
+  "expect": {
+    "model": {
+      "body_count": 6,
+      "total": {
+        "volume_mm3": 43570.74
+      }
+    },
+    "tolerance": 0.001
+  }
+}

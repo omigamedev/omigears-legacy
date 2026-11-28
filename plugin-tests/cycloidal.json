@@ -1,12 +1,12 @@
 {
   "entry": "cycloidal",
-  "description": "A 60:10 pair",
+  "description": "Defaults: a 60-tooth wheel and its 10-leaf pinion",
   "params": {},
   "expect": {
     "model": {
       "body_count": 2,
       "total": {
-        "volume_mm3": 17194.39
+        "volume_mm3": 17101.45
       }
     },
     "tolerance": 0.001

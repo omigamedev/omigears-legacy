@@ -1,0 +1,24 @@
+{
+  "entry": "spur",
+  "description": "The recorded spur given a mating gear: a second component, in mesh and joined",
+  "params": {
+    "mate_teeth": 30,
+    "op": "1"
+  },
+  "design": "recorded-spur.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "edited": "rebuilt",
+        "record": "1"
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "total": {
+        "volume_mm3": 39995.09
+      }
+    },
+    "tolerance": 0.001
+  }
+}

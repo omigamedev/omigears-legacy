@@ -1,0 +1,14 @@
+{
+  "entry": "gear-train",
+  "description": "Defaults: two stages of 12:36, 9:1, between two plates",
+  "params": {},
+  "expect": {
+    "model": {
+      "body_count": 5,
+      "total": {
+        "volume_mm3": 176475.9
+      }
+    },
+    "tolerance": 0.001
+  }
+}

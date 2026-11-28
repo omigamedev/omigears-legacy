@@ -1,0 +1,18 @@
+{
+  "entry": "spur",
+  "description": "A 5 mm D bore, its flat 4.5 mm from the far side as a NEMA 17 shaft has it",
+  "params": {
+    "bore": 5,
+    "bore_shape": "d",
+    "hub": 5
+  },
+  "expect": {
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 12370.01
+      }
+    },
+    "tolerance": 0.001
+  }
+}

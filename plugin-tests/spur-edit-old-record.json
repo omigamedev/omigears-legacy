@@ -1,0 +1,24 @@
+{
+  "entry": "spur",
+  "description": "A spur recorded by OmiGears 0.50.2, which drew gears in the design itself: rebuilt as a component",
+  "params": {
+    "teeth": 24,
+    "op": "1"
+  },
+  "design": "recorded-spur-0.50.2.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "edited": "rebuilt",
+        "record": "1"
+      }
+    },
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 17750.54
+      }
+    },
+    "tolerance": 0.001
+  }
+}

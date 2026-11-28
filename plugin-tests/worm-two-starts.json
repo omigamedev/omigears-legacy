@@ -1,17 +1,15 @@
 {
   "entry": "worm",
-  "description": "Two starts, left hand, on XZ, with a bore",
+  "description": "Two starts, left hand",
   "params": {
     "starts": 2,
-    "hand": "left",
-    "plane": "XZ",
-    "bore": 6
+    "hand": "left"
   },
   "expect": {
     "model": {
       "body_count": 1,
       "total": {
-        "volume_mm3": 10885.031
+        "volume_mm3": 11785.54
       }
     },
     "tolerance": 0.001

@@ -1,0 +1,20 @@
+{
+  "entry": "gear-train",
+  "description": "Four stages of 10:30, 81:1, without plates",
+  "params": {
+    "stages": 4,
+    "pinion_teeth": 10,
+    "gear_teeth": 30,
+    "module": 1.5,
+    "frame": false
+  },
+  "expect": {
+    "model": {
+      "body_count": 5,
+      "total": {
+        "volume_mm3": 67625.54
+      }
+    },
+    "tolerance": 0.001
+  }
+}

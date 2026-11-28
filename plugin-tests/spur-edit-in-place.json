@@ -1,6 +1,6 @@
 {
   "entry": "spur",
-  "description": "The recorded spur (record 1, z20) changed to 24 teeth: the same sketch and extrude, one body, as much as a fresh z24 spur",
+  "description": "The recorded spur (record 1, z20) changed to 24 teeth: the same component, sketch and extrude",
   "params": {
     "teeth": 24,
     "op": "1"
@@ -16,7 +16,7 @@
     "model": {
       "body_count": 1,
       "total": {
-        "volume_mm3": 17740.46
+        "volume_mm3": 17678.51
       }
     },
     "tolerance": 0.001

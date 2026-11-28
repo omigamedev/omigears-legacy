@@ -1,12 +1,12 @@
 {
   "entry": "internal",
-  "description": "Defaults: 60 teeth",
+  "description": "Defaults: a 60-tooth ring",
   "params": {},
   "expect": {
     "model": {
       "body_count": 1,
       "total": {
-        "volume_mm3": 33993.254
+        "volume_mm3": 33706.21
       }
     },
     "tolerance": 0.001

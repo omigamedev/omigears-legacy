@@ -1,15 +1,15 @@
 {
   "entry": "spur",
-  "description": "Crowned and bored: a loft through 7 sections",
+  "description": "Crowned teeth: lofted through seven sections",
   "params": {
-    "crowning": 0.05,
-    "bore": 8
+    "crowning": 0.2,
+    "bore": 6
   },
   "expect": {
     "model": {
       "body_count": 1,
       "total": {
-        "volume_mm3": 11720.28
+        "volume_mm3": 11777.34
       }
     },
     "tolerance": 0.001

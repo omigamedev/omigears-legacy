@@ -1,0 +1,20 @@
+{
+  "entry": "ratchet",
+  "description": "Turning freely clockwise, 30 teeth, no pawl",
+  "params": {
+    "teeth": 30,
+    "direction": "cw",
+    "pawl": false,
+    "diameter": 80,
+    "bore": 8
+  },
+  "expect": {
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 28085.26
+      }
+    },
+    "tolerance": 0.001
+  }
+}

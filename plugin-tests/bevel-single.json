@@ -1,0 +1,17 @@
+{
+  "entry": "bevel",
+  "description": "One bevel gear, for a 40-tooth mate that is not built",
+  "params": {
+    "mate": false,
+    "mate_teeth": 40
+  },
+  "expect": {
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 13276.01
+      }
+    },
+    "tolerance": 0.001
+  }
+}

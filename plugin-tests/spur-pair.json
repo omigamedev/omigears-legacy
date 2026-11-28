@@ -1,0 +1,16 @@
+{
+  "entry": "spur",
+  "description": "A 20-tooth gear and its 30-tooth mate, in mesh, each a component, joined to turn together",
+  "params": {
+    "mate_teeth": 30
+  },
+  "expect": {
+    "model": {
+      "body_count": 2,
+      "total": {
+        "volume_mm3": 39995.09
+      }
+    },
+    "tolerance": 0.001
+  }
+}

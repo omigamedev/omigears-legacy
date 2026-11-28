@@ -1,0 +1,11 @@
+{
+  "entry": "spur",
+  "description": "An op that names no gear of the design is refused",
+  "params": {
+    "op": "7"
+  },
+  "design": "recorded-spur.sc",
+  "expect": {
+    "error": "invalid_input"
+  }
+}

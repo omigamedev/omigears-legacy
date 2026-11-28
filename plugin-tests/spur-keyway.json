@@ -1,0 +1,18 @@
+{
+  "entry": "spur",
+  "description": "A 12 mm bore with a DIN 6885 keyway",
+  "params": {
+    "teeth": 40,
+    "bore": 12,
+    "bore_shape": "keyway"
+  },
+  "expect": {
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 48438.89
+      }
+    },
+    "tolerance": 0.001
+  }
+}

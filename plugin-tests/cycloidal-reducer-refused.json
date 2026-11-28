@@ -1,0 +1,10 @@
+{
+  "entry": "cycloidal-reducer",
+  "description": "An input bore too large for the journal is refused",
+  "params": {
+    "bore": 12
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

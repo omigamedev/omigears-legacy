@@ -1,8 +1,8 @@
 {
   "entry": "herringbone",
-  "description": "The recorded herringbone (20 deg) changed to 25 deg: its sketches, sweeps and join in place, as much as a fresh 25 deg herringbone",
+  "description": "The recorded herringbone changed to 16 teeth, in place",
   "params": {
-    "helix_angle": 25,
+    "teeth": 16,
     "op": "1"
   },
   "design": "recorded-herringbone.sc",
@@ -16,7 +16,7 @@
     "model": {
       "body_count": 1,
       "total": {
-        "volume_mm3": 30011.3
+        "volume_mm3": 17605.32
       }
     },
     "tolerance": 0.001

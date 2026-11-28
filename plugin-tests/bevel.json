@@ -1,16 +1,12 @@
 {
   "entry": "bevel",
-  "description": "20 teeth for a 40-tooth mate, with a bore",
-  "params": {
-    "teeth": 20,
-    "mate_teeth": 40,
-    "bore": 8
-  },
+  "description": "Defaults: two 20-tooth mitre gears in mesh at 90 degrees",
+  "params": {},
   "expect": {
     "model": {
-      "body_count": 1,
+      "body_count": 2,
       "total": {
-        "volume_mm3": 12628.434
+        "volume_mm3": 17678.79
       }
     },
     "tolerance": 0.001

@@ -500,12 +500,130 @@ def edit():
     return dw
 
 
+def saw(teeth, tip_r, root_r, phase=0.0, c=(0.0, 0.0)):
+    """A ratchet's outline: each tooth a steep face and a long back."""
+    pitch, pts = 2 * math.pi / teeth, []
+    for i in range(teeth):
+        a = phase + i * pitch
+        pts += [polar(root_r, a, c), polar(tip_r, a - 0.04 * pitch, c), polar(tip_r, a + 0.16 * pitch, c)]
+    return pts
+
+
+def notched(slots, r, slot_w, slot_floor, hollow_r, hollow_c, phase=0.0):
+    """A Geneva wheel's outline: radial slots, and between them hollows that are arcs about points
+    hollow_c from the centre."""
+    pitch, pts = 2 * math.pi / slots, []
+    half = math.asin(slot_w / (2 * r))
+    open_ = math.acos((r * r + hollow_c * hollow_c - hollow_r * hollow_r) / (2 * r * hollow_c))
+    for i in range(slots):
+        a = phase + i * pitch
+        ca, sa = math.cos(a), math.sin(a)
+
+        def at(x, y):
+            return (x * ca - y * sa, x * sa + y * ca)
+
+        pts += [at(r * math.cos(half), -slot_w / 2), at(slot_floor, -slot_w / 2), at(slot_floor - slot_w / 2, 0), at(slot_floor, slot_w / 2), at(r * math.cos(half), slot_w / 2)]
+        mid = a + pitch / 2
+        centre = polar(hollow_c, mid)
+        first = math.atan2(r * math.sin(mid - open_) - centre[1], r * math.cos(mid - open_) - centre[0])
+        last = math.atan2(r * math.sin(mid + open_) - centre[1], r * math.cos(mid + open_) - centre[0])
+        span = (first - last) % (2 * math.pi)
+        pts += [polar(hollow_r, first - span * j / 6, centre) for j in range(7)]
+    return pts
+
+
+def sprocket():
+    dw = Drawing("Chain sprocket")
+    p = gear(11, 1.0, 0.74, tip=0.14, root=0.42)
+    prism(dw, [(0, p), (0.14, p)], ACTIVE, bore=0.24)
+    return dw
+
+
+def ratchet():
+    dw = Drawing("Ratchet and pawl")
+    # The pawl behind the wheel, its tip in the teeth on the far side.
+    pawl_c = polar(1.5, math.radians(-150))
+    pawl = [polar(0.2, math.radians(a), pawl_c) for a in (150, 210, 270)] + [polar(0.86, math.radians(-112)), polar(0.98, math.radians(-135))]
+    prism(dw, [(0, pawl), (0.26, pawl)], PASSIVE)
+    p = saw(10, 1.0, 0.72)
+    prism(dw, [(0, p), (0.26, p)], ACTIVE, bore=0.22)
+    return dw
+
+
+def geneva():
+    dw = Drawing("Geneva drive")
+    # The driver behind, its disc in a hollow of the wheel; the wheel, the result, in front.
+    c = 1.62
+    driver_c = polar(c, math.radians(-135))
+    cylinder(dw, "z", (driver_c[0], driver_c[1], 0), 0.62, 0, 0.3, PASSIVE)
+    wheel = notched(4, 1.0, 0.24, 0.5, 0.64, c, phase=math.radians(-90))
+    prism(dw, [(0, wheel), (0.26, wheel)], ACTIVE, bore=0.16)
+    return dw
+
+
+def pulley():
+    dw = Drawing("Timing pulley")
+    p = gear(18, 0.78, 0.68, tip=0.5, root=0.4)
+    cylinder(dw, "z", (0, 0, 0), 1.0, 0, 0.1, ACTIVE)
+    prism(dw, [(0.1, p), (0.62, p)], ACTIVE)
+    cylinder(dw, "z", (0, 0, 0), 1.0, 0.62, 0.72, ACTIVE)
+    dw.face([[Arc("z", (0, 0, 0.72), 0.24, 0, 2 * math.pi)]], ACTIVE[2])
+    return dw
+
+
+def planetary_gearbox():
+    dw = Drawing("Planetary gearbox")
+    # A round housing with its output shaft standing out of it.
+    cylinder(dw, "z", (0, 0, 0), 1.0, 0, 0.62, PASSIVE)
+    cylinder(dw, "z", (0, 0, 0), 0.5, 0.62, 0.74, PASSIVE)
+    cylinder(dw, "z", (0, 0, 0), 0.24, 0.74, 1.3, ACTIVE)
+    return dw
+
+
+def gear_train():
+    dw = Drawing("Gear train")
+    # Two steps: a pinion on a wheel, the wheel driven by a pinion beside it.
+    small_c = polar(1.34, math.radians(-135))
+    small = gear(8, 0.42, 0.3, tip=0.4, root=0.56, c=small_c, phase=math.radians(45) + math.pi / 8)
+    prism(dw, [(0, small), (0.26, small)], PASSIVE, bore=(0.1, small_c))
+    prism(dw, [(0, SPUR), (0.26, SPUR)], ACTIVE)
+    top = gear(8, 0.42, 0.3, tip=0.4, root=0.56)
+    prism(dw, [(0.26, top), (0.56, top)], ACTIVE, bore=0.12)
+    return dw
+
+
+def cycloidal_reducer():
+    dw = Drawing("Cycloidal reducer")
+    h, n = 0.22, 12
+    disc = turned(lobes(n, 0.62, 0.07), math.pi / n)
+
+    def inside():
+        prism(dw, [(0, disc), (h, disc)], ACTIVE)
+        cylinder(dw, "z", (0, 0, 0), 0.2, h, h + 0.5, ACTIVE)
+
+    ring(dw, 0.92, pin_ring(n, 0.7, 0.14), h, PASSIVE, inside)
+    return dw
+
+
+def drives():
+    """The second ribbon button: a gearbox, a gear on its shaft."""
+    dw = Drawing("Gear drives")
+    cylinder(dw, "z", (0, 0, 0), 1.0, 0, 0.5, PASSIVE)
+    cylinder(dw, "z", (0, 0, 0), 0.2, 0.5, 0.72, ACTIVE)
+    p = gear(9, 0.62, 0.46, tip=0.4, root=0.56)
+    prism(dw, [(0.72, p), (0.98, p)], ACTIVE, bore=0.14)
+    return dw
+
+
 ICONS = {
     "spur": spur, "helical": helical, "herringbone": herringbone, "bevel": bevel, "hypoid": hypoid,
     "worm": worm, "worm-wheel": worm_wheel, "internal": internal, "planetary": planetary, "rack": rack,
     "cycloidal": cycloidal, "cycloidal-drive": cycloidal_drive,
     "hand-right": lambda: hand(True), "hand-left": lambda: hand(False),
     "gears": gears, "edit": edit,
+    "sprocket": sprocket, "ratchet": ratchet, "geneva": geneva, "pulley": pulley,
+    "planetary-gearbox": planetary_gearbox, "gear-train": gear_train, "cycloidal-reducer": cycloidal_reducer,
+    "drives": drives,
 }
 
 

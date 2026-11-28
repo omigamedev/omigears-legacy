@@ -1,0 +1,14 @@
+{
+  "entry": "sprocket",
+  "description": "Defaults: 18 teeth for an 08B (1/2 in) chain",
+  "params": {},
+  "expect": {
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 26064.75
+      }
+    },
+    "tolerance": 0.001
+  }
+}

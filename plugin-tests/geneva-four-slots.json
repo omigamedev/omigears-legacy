@@ -1,0 +1,19 @@
+{
+  "entry": "geneva",
+  "description": "Four slots, both parts bored",
+  "params": {
+    "slots": 4,
+    "centre_distance": 50,
+    "bore": 5,
+    "driver_bore": 4
+  },
+  "expect": {
+    "model": {
+      "body_count": 2,
+      "total": {
+        "volume_mm3": 40598.66
+      }
+    },
+    "tolerance": 0.001
+  }
+}

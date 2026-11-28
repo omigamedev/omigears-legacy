@@ -1,0 +1,16 @@
+{
+  "entry": "worm",
+  "description": "A worm and its 30-tooth wheel in mesh",
+  "params": {
+    "wheel_teeth": 30
+  },
+  "expect": {
+    "model": {
+      "body_count": 2,
+      "total": {
+        "volume_mm3": 48610.4
+      }
+    },
+    "tolerance": 0.001
+  }
+}

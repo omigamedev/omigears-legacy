@@ -1,5 +1,6 @@
 //! Involute spur gear geometry. Pure math, no host calls, so it is tested natively.
 
+use crate::outline::Piece;
 use std::f64::consts::PI;
 
 /// Inputs of a standard (unshifted, full-depth) involute spur or helical gear. Lengths in mm.
@@ -33,6 +34,9 @@ pub struct Mods {
     pub tip_relief: f64,
     /// How far down from the tip the relief starts, as a fraction of the addendum; 0 means 0.5.
     pub relief_length: f64,
+    /// Taken off the tip circle's radius, mm: what keeps the root clearance of a shifted pair,
+    /// whose centre distance grows by less than its shifts.
+    pub tip_cut: f64,
 }
 
 impl Mods {
@@ -112,7 +116,7 @@ fn segment_distance(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
     (p[0] - a[0] - t * dx).hypot(p[1] - a[1] - t * dy)
 }
 
-fn inv(alpha: f64) -> f64 {
+pub(crate) fn inv(alpha: f64) -> f64 {
     alpha.tan() - alpha
 }
 
@@ -163,7 +167,7 @@ impl SpurGear {
         Circles {
             pitch,
             base: pitch * self.transverse_pressure_angle().cos(),
-            tip: pitch + self.module * (1.0 + self.mods.shift),
+            tip: pitch + self.module * (1.0 + self.mods.shift) - self.mods.tip_cut,
             root: pitch - self.module * (1.25 - self.mods.shift),
         }
     }
@@ -401,14 +405,6 @@ pub struct BevelGear {
     pub back_thickness: f64,
 }
 
-/// A piece of an outline to draw: a polyline through its points, or an arc about the origin,
-/// counter-clockwise from the first point to the second (both at the same radius).
-#[derive(Clone, Debug, PartialEq)]
-pub enum Piece {
-    Line(Vec<[f64; 2]>),
-    Arc([f64; 2], [f64; 2]),
-}
-
 /// The distance from `p` to the segment `a`–`b`, in space.
 fn segment_distance3(p: [f64; 3], a: [f64; 3], b: [f64; 3]) -> f64 {
     let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -595,9 +591,9 @@ impl BevelGear {
         let mut out = Vec::with_capacity(4 * self.teeth as usize);
         for k in 0..self.teeth {
             out.push(Piece::Line(flank.iter().map(|&(r, p, t)| pt(r, th(k, t) - p)).collect()));
-            out.push(Piece::Arc(pt(r_tip, th(k, turn_tip) - psi_tip), pt(r_tip, th(k, turn_tip) + psi_tip)));
+            out.push(Piece::Arc { c: [0.0, 0.0], a: pt(r_tip, th(k, turn_tip) - psi_tip), b: pt(r_tip, th(k, turn_tip) + psi_tip) });
             out.push(Piece::Line(flank.iter().rev().map(|&(r, p, t)| pt(r, th(k, t) + p)).collect()));
-            out.push(Piece::Arc(pt(r_root, th(k, turn_root) + psi_root), first(k + 1)));
+            out.push(Piece::Arc { c: [0.0, 0.0], a: pt(r_root, th(k, turn_root) + psi_root), b: first(k + 1) });
         }
         Ok(out)
     }
@@ -935,6 +931,9 @@ pub struct InternalGear {
     pub flank_points: u32,
     /// Rim thickness outside the tooth roots, mm.
     pub rim: f64,
+    /// The teeth of the pinion (or planet) that runs in the ring, when it is known: 0 otherwise.
+    /// The ring's tips are then kept off the part of the pinion's flank below its base circle.
+    pub pinion_teeth: u32,
 }
 
 impl InternalGear {
@@ -960,15 +959,20 @@ impl InternalGear {
         Ok(())
     }
 
-    /// Pitch, base, tip (inner, pitch − m) and root (outer, pitch + 1.25 m) radii.
+    /// Pitch, base, tip (inner, pitch − m) and root (outer, pitch + 1.25 m) radii. With a known
+    /// pinion the tips are no further in than where the line of action ends on the pinion's base
+    /// circle: √(rb² + (a·sin α)²) from the ring's centre, a the centre distance. Tips past it would
+    /// meet the pinion below its involute and foul it.
     pub fn circles(&self) -> Circles {
         let pitch = self.module * f64::from(self.teeth) / 2.0;
-        Circles {
-            pitch,
-            base: pitch * self.pressure_angle.to_radians().cos(),
-            tip: pitch - self.module,
-            root: pitch + 1.25 * self.module,
+        let alpha = self.pressure_angle.to_radians();
+        let base = pitch * alpha.cos();
+        let mut tip = pitch - self.module;
+        if self.pinion_teeth > 0 && self.pinion_teeth < self.teeth {
+            let a = self.module * f64::from(self.teeth - self.pinion_teeth) / 2.0;
+            tip = tip.max(base.hypot(a * alpha.sin()));
         }
+        Circles { pitch, base, tip, root: pitch + 1.25 * self.module }
     }
 
     pub fn outer_radius(&self) -> f64 {
@@ -1045,6 +1049,7 @@ impl Planetary {
             backlash: self.backlash,
             flank_points: self.flank_points,
             rim: self.rim,
+            pinion_teeth: self.planet_teeth,
         }
     }
 
@@ -1660,11 +1665,12 @@ mod tests {
             // Joined end to end, closing on the first point.
             let ends = |p: &Piece| match p {
                 Piece::Line(pts) => (pts[0], *pts.last().unwrap()),
-                Piece::Arc(a, b) => (*a, *b),
+                Piece::Arc { a, b, .. } => (*a, *b),
+                other => panic!("{other:?}"),
             };
             for (i, piece) in pieces.iter().enumerate() {
                 assert_eq!(ends(piece).1, ends(&pieces[(i + 1) % pieces.len()]).0, "{z}:{mate} piece {i}");
-                if let Piece::Arc(a, b) = piece {
+                if let Piece::Arc { a, b, .. } = piece {
                     assert!((polar(*a).0 - polar(*b).0).abs() < 1e-9, "an arc about the axis");
                 }
             }
@@ -1913,7 +1919,7 @@ mod tests {
     }
 
     fn ring(teeth: u32) -> InternalGear {
-        InternalGear { teeth, module: 2.0, pressure_angle: 20.0, backlash: 0.0, flank_points: 8, rim: 5.0 }
+        InternalGear { teeth, module: 2.0, pressure_angle: 20.0, backlash: 0.0, flank_points: 8, rim: 5.0, pinion_teeth: 0 }
     }
 
     #[test]
@@ -2285,7 +2291,7 @@ mod tests {
         for mods in [
             Mods { shift: 0.5, ..Mods::default() },
             Mods { root_fillet: 0.38, tip_relief: 0.06, ..Mods::default() },
-            Mods { shift: 0.3, root_fillet: 0.3, tip_relief: 0.04, relief_length: 0.6 },
+            Mods { shift: 0.3, root_fillet: 0.3, tip_relief: 0.04, relief_length: 0.6, tip_cut: 0.0 },
         ] {
             for z in [10, 14, 24] {
                 let g = r.pinion_with(z, 12, mods.clone());

@@ -1,15 +1,15 @@
 {
   "entry": "bevel",
-  "description": "A nearly flat gear, 60 teeth for a 15-tooth mate (pitch cone 76 degrees from the axis): its teeth are lofted to the apex so that SolidCraft accepts the cut to the blank",
+  "description": "A 30-tooth gear and its 10-tooth pinion: full-depth teeth on a flat cone",
   "params": {
-    "teeth": 60,
-    "mate_teeth": 15
+    "teeth": 30,
+    "mate_teeth": 10
   },
   "expect": {
     "model": {
-      "body_count": 1,
+      "body_count": 2,
       "total": {
-        "volume_mm3": 85587.861
+        "volume_mm3": 19846.18
       }
     },
     "tolerance": 0.001

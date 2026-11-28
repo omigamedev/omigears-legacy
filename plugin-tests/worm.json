@@ -1,12 +1,12 @@
 {
   "entry": "worm",
-  "description": "Defaults: one start, six axial pitches",
+  "description": "Defaults: a single-start worm",
   "params": {},
   "expect": {
     "model": {
       "body_count": 1,
       "total": {
-        "volume_mm3": 11950.949
+        "volume_mm3": 11785.54
       }
     },
     "tolerance": 0.001

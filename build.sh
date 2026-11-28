@@ -22,6 +22,10 @@ for candidate in python3 python py; do
 done
 [ -n "$PY" ] || { echo "build.sh needs Python 3.8 or later" >&2; exit 1; }
 
+# The manifest is written from the entries' declarations (src/schema.rs, src/entries).
+cargo run --quiet --example manifest > package/plugin.json.new
+mv package/plugin.json.new package/plugin.json
+
 # The plugin's id names the crate, its component and the zip.
 ID=$("$PY" -c "import json; print(json.load(open('package/plugin.json', encoding='utf-8'))['id'])")
 VERSION=$("$PY" -c "import json; print(json.load(open('package/plugin.json', encoding='utf-8'))['version'])")
