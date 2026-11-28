@@ -1,5 +1,5 @@
 > **Archived.** OmiGears now lives in [omigamedev/omigears](https://github.com/omigamedev/omigears),
-> built from the shared code in [omigamedev/omi-core](https://github.com/omigamedev/omi-core).
+> built from the shared code in [omigamedev/omicore](https://github.com/omigamedev/omicore).
 > Install and update from there; SolidCraft looks for new versions there too. This repository
 > keeps the code and the releases up to 0.50.3 as they were.
 
