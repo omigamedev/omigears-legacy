@@ -1,3 +1,8 @@
+> **Archived.** OmiGears now lives in [omigamedev/omigears](https://github.com/omigamedev/omigears),
+> built from the shared code in [omigamedev/omi-core](https://github.com/omigamedev/omi-core).
+> Install and update from there; SolidCraft looks for new versions there too. This repository
+> keeps the code and the releases up to 0.50.3 as they were.
+
 # OmiGears: a SolidCraft plugin
 
 Based on [Gears](https://github.com/bbonsen/solidcraftGearsPlugin) by bbonsen.
